@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Projects - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+  <div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">Projects</h1>
+    <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">All company workspaces, boards, and project tracking.</p>
+  </div>
+  {% if current_user.is_staff %}
+  <a href="/projects/new" class="btn-j btn-j-primary">+ Create Project</a>
+  {% endif %}
+</div>
+
+{% if error %}
+<div class="jira-alert jira-alert-error">{{ error }}</div>
+{% endif %}
+
+<div class="jira-section" style="padding: 0; overflow: hidden;">
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <thead>
+      <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
+        <th style="padding: 12px 16px; width: 100px;">Key</th>
+        <th style="padding: 12px 14px;">Project Name</th>
+        <th style="padding: 12px 14px;">Description</th>
+        <th style="padding: 12px 14px; width: 110px;">Status</th>
+        <th style="padding: 12px 16px; width: 220px; text-align: right;">Navigation</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in projects %}
+      <tr style="border-bottom: 1px solid #f4f5f7; {% if p.is_archived %}opacity: 0.65; background: #fafafa;{% endif %}">
+        <td style="padding: 12px 16px;">
+          <a href="/projects/{{ p.id }}/board" style="font-weight: 700; color: #0052cc; text-decoration: none;">
+            {{ p.key }}
+          </a>
+        </td>
+        <td style="padding: 12px 14px; font-weight: 600;">
+          <a href="/projects/{{ p.id }}/board" style="color: #172b4d; text-decoration: none;">
+            🚀 {{ p.name }}
+          </a>
+        </td>
+        <td style="padding: 12px 14px; color: #6b778c;">{{ p.description or '—' }}</td>
+        <td style="padding: 12px 14px;">
+          {% if p.is_archived %}
+          <span class="jira-status-badge status-closed">Archived</span>
+          {% else %}
+          <span class="jira-status-badge status-resolved">Active</span>
+          {% endif %}
+        </td>
+        <td style="padding: 12px 16px; text-align: right;">
+          <a href="/projects/{{ p.id }}/board" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Board</a>
+          <a href="/projects/{{ p.id }}/backlog" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Backlog</a>
+          <a href="/projects/{{ p.id }}/list" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Issues</a>
+          {% if current_user.is_staff %}
+          <a href="/projects/{{ p.id }}/edit" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Edit</a>
+          {% endif %}
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="5" style="text-align: center; color: #6b778c; padding: 2rem;">No projects found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

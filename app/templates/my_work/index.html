@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+
+{% block title %}My Work - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+  <div>
+    <h1 style="margin: 0; font-size: 1.75rem;">My Work</h1>
+    <p style="color: #64748b; margin: 0.25rem 0 0 0;">Personal task list and weekly logged hours</p>
+  </div>
+</div>
+
+{% if message %}
+<div class="alert alert-success">{{ message }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<!-- Top Stats Card -->
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+  <div class="card" style="margin-bottom: 0; display: flex; align-items: center; gap: 1rem;">
+    <div style="font-size: 2.25rem;">⏱</div>
+    <div>
+      <div style="font-size: 0.85rem; color: #64748b; font-weight: 500;">Hours Logged This Week (Mon-Sun)</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: var(--primary);">{{ hours_this_week }}h</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 0; display: flex; align-items: center; gap: 1rem;">
+    <div style="font-size: 2.25rem;">📋</div>
+    <div>
+      <div style="font-size: 0.85rem; color: #64748b; font-weight: 500;">My Open Issues</div>
+      <div style="font-size: 1.75rem; font-weight: 700; color: #0f172a;">{{ total_open_issues }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Log Time Section -->
+<div class="card" style="margin-bottom: 1.5rem;">
+  <h3 style="margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem;">
+    Quick Log Time
+  </h3>
+  <form method="POST" action="/my-work/quick-log" style="margin: 0;">
+    <div style="display: grid; grid-template-columns: 2fr 130px 110px 2fr auto; gap: 0.75rem; align-items: end;">
+      <div>
+        <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">Issue</label>
+        <select name="issue_id" required style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+          <option value="">-- Select an issue --</option>
+          {% for issue in loggable_issues %}
+          <option value="{{ issue.id }}">
+            [{{ issue.key }}] {{ issue.title[:35] }} ({% if issue.assignee_id == current_user.id %}Assigned to me{% else %}{{ issue.project_key }}{% endif %})
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div>
+        <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">Date</label>
+        <input type="date" name="date" value="{{ today }}" required
+               style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div>
+        <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">Hours</label>
+        <input type="number" step="0.25" min="0.25" max="24.0" name="hours" placeholder="e.g. 2.0" required
+               style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div>
+        <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">Note</label>
+        <input type="text" name="note" placeholder="What did you do?"
+               style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div>
+        <button type="submit" class="btn btn-primary btn-sm" style="padding: 0.45rem 0.85rem;">Log Time</button>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- My Open Issues Grouped by Project -->
+<h2 style="font-size: 1.35rem; margin-bottom: 1rem;">My Open Issues</h2>
+
+{% for project_group in project_groups %}
+<div class="card" style="padding: 0; overflow: hidden; margin-bottom: 1.5rem;">
+  <div style="background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+    <div>
+      <span class="badge" style="background: #e2e8f0; font-size: 0.85rem;">{{ project_group.project.key }}</span>
+      <a href="/projects/{{ project_group.project.id }}/board" style="font-weight: 600; color: #0f172a; text-decoration: none; margin-left: 0.5rem;">
+        {{ project_group.project.name }}
+      </a>
+    </div>
+    <span style="font-size: 0.85rem; color: #64748b;">
+      {{ project_group.issues|length }} open issue{% if project_group.issues|length != 1 %}s{% endif %}
+    </span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 100px;">Key</th>
+        <th style="width: 80px;">Type</th>
+        <th>Title</th>
+        <th style="width: 80px;">Priority</th>
+        <th style="width: 140px;">Status</th>
+        <th style="width: 110px;">Due Date</th>
+        <th style="width: 80px; text-align: right;">Hours</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for issue in project_group.issues %}
+      <tr>
+        <td>
+          <a href="/issues/{{ issue.id }}" style="font-weight: 700; color: var(--primary); text-decoration: none;">
+            {{ issue.key }}
+          </a>
+        </td>
+        <td><span class="type-badge type-{{ issue.type }}">{{ issue.type }}</span></td>
+        <td>
+          <a href="/issues/{{ issue.id }}" style="color: inherit; text-decoration: none; font-weight: 500;">
+            {{ issue.title }}
+          </a>
+        </td>
+        <td>
+          <span class="priority-{{ issue.priority }}" style="font-size: 0.8rem; font-weight: 600;">
+            {{ issue.priority|upper }}
+          </span>
+        </td>
+        <td>
+          <form method="POST" action="/issues/{{ issue.id }}/status" class="quick-status-form">
+            <input type="hidden" name="return_url" value="/my-work">
+            <select name="status" onchange="this.form.submit()">
+              <option value="todo" {% if issue.status == 'todo' %}selected{% endif %}>To Do</option>
+              <option value="in_progress" {% if issue.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+              <option value="done" {% if issue.status == 'done' %}selected{% endif %}>Done</option>
+            </select>
+          </form>
+        </td>
+        <td style="font-size: 0.85rem; color: #64748b;">{{ issue.due_date or '—' }}</td>
+        <td style="text-align: right; font-weight: 600; font-size: 0.875rem;">
+          {{ issue.rolled_up_hours }}h
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="card" style="text-align: center; padding: 3rem 1rem; color: #64748b;">
+  <p style="font-size: 1.1rem; margin-bottom: 0.5rem;">🎉 You have no open issues assigned!</p>
+  <p style="font-size: 0.9rem; margin: 0;">Check out the <a href="/projects">projects board</a> to pick up new tasks.</p>
+</div>
+{% endfor %}
+{% endblock %}

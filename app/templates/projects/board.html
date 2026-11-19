@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.key }} - Active Sprints - MiniJira{% endblock %}
+
+{% block content %}
+<!-- Project Board Header -->
+<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+  <div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">{{ project.name }} Board</h1>
+      <span class="jira-status-badge status-open" style="font-size: 12px;">{{ project.key }}</span>
+      {% if project.is_archived %}
+      <span class="jira-status-badge status-closed">Archived</span>
+      {% endif %}
+    </div>
+    {% if project.description %}
+    <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">{{ project.description }}</p>
+    {% endif %}
+  </div>
+
+  <div style="display: flex; gap: 8px; align-items: center;">
+    <!-- View Switcher (Board vs List) -->
+    <div style="display: flex; border: 1px solid #dfe1e6; border-radius: 3px; overflow: hidden;">
+      <a href="/projects/{{ project.id }}/board{% if query_string %}?{{ query_string }}{% endif %}"
+         class="btn-j" style="background: #ebf2ff; color: #0052cc; font-weight: 600; border: none; border-radius: 0;">Board</a>
+      <a href="/projects/{{ project.id }}/list{% if query_string %}?{{ query_string }}{% endif %}"
+         class="btn-j" style="background: #ffffff; color: #42526e; border: none; border-radius: 0;">List</a>
+    </div>
+
+    {% if not project.is_archived %}
+    <button type="button" class="btn-j btn-j-primary" onclick="openGlobalCreateModal()">
+      + Create Issue
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Filters Bar -->
+<div style="background: #f4f5f7; border: 1px solid #dfe1e6; border-radius: 3px; padding: 10px 14px; margin-bottom: 20px;">
+  <form method="GET" action="/projects/{{ project.id }}/board" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0;">
+    <!-- Title Search -->
+    <div style="flex: 1; min-width: 180px;">
+      <input type="text" name="q" value="{{ filters.q or '' }}" placeholder="Search issues..."
+             class="form-control" style="padding: 5px 8px; font-size: 13px;">
+    </div>
+
+    <!-- Type Filter -->
+    <div>
+      <select name="type" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Types</option>
+        <option value="story" {% if filters.type == 'story' %}selected{% endif %}>📗 Story</option>
+        <option value="task" {% if filters.type == 'task' %}selected{% endif %}>📋 Task</option>
+        <option value="bug" {% if filters.type == 'bug' %}selected{% endif %}>🐞 Bug</option>
+        <option value="epic" {% if filters.type == 'epic' %}selected{% endif %}>⚡ Epic</option>
+        <option value="subtask" {% if filters.type == 'subtask' %}selected{% endif %}>↳ Sub-task</option>
+      </select>
+    </div>
+
+    <!-- Assignee Filter -->
+    <div>
+      <select name="assignee_id" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Assignees</option>
+        <option value="unassigned" {% if filters.assignee_id == 'unassigned' %}selected{% endif %}>Unassigned</option>
+        {% for u in users %}
+        <option value="{{ u.id }}" {% if filters.assignee_id == (u.id|string) %}selected{% endif %}>{{ u.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <!-- Status Filter -->
+    <div>
+      <select name="status" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Statuses</option>
+        <option value="open" {% if filters.status == 'open' %}selected{% endif %}>Open</option>
+        <option value="in_progress" {% if filters.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+        <option value="review" {% if filters.status == 'review' %}selected{% endif %}>Review</option>
+        <option value="resolved" {% if filters.status == 'resolved' %}selected{% endif %}>Resolved</option>
+        <option value="closed" {% if filters.status == 'closed' %}selected{% endif %}>Closed</option>
+      </select>
+    </div>
+
+    <!-- Only this Epic Filter -->
+    <div>
+      <select name="epic_id" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Epics</option>
+        {% for epic in epics %}
+        <option value="{{ epic.id }}" {% if filters.epic_id == (epic.id|string) %}selected{% endif %}>
+          {{ epic.key }} - {{ epic.title[:22] }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button type="submit" class="btn-j" style="font-weight: 600;">Filter</button>
+    {% if filters.q or filters.type or filters.assignee_id or filters.status or filters.epic_id %}
+    <a href="/projects/{{ project.id }}/board" class="btn-j btn-j-subtle" style="color: #6b778c;">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Agile Board 4 Columns -->
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; align-items: start;">
+  <!-- TO DO / OPEN Column -->
+  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #dfe1e6;">
+      <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #42526e; letter-spacing: 0.04em;">To Do / Open</span>
+      <span style="font-size: 11px; background: #dfe1e6; color: #42526e; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
+        {{ columns.todo|length }}
+      </span>
+    </div>
+    {% for issue in columns.todo %}
+      {% include "projects/partials/board_card.html" %}
+    {% else %}
+      <div style="color: #6b778c; font-size: 12px; text-align: center; margin-top: 2rem;">No issues in To Do</div>
+    {% endfor %}
+  </div>
+
+  <!-- IN PROGRESS Column -->
+  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #0052cc;">
+      <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0052cc; letter-spacing: 0.04em;">In Progress</span>
+      <span style="font-size: 11px; background: #deebff; color: #0052cc; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
+        {{ columns.in_progress|length }}
+      </span>
+    </div>
+    {% for issue in columns.in_progress %}
+      {% include "projects/partials/board_card.html" %}
+    {% else %}
+      <div style="color: #6b778c; font-size: 12px; text-align: center; margin-top: 2rem;">No issues in Progress</div>
+    {% endfor %}
+  </div>
+
+  <!-- REVIEW Column -->
+  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #344563;">
+      <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #344563; letter-spacing: 0.04em;">Review</span>
+      <span style="font-size: 11px; background: #ebecf0; color: #344563; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
+        {{ (columns.review or [])|length }}
+      </span>
+    </div>
+    {% if columns.review %}
+      {% for issue in columns.review %}
+        {% include "projects/partials/board_card.html" %}
+      {% endfor %}
+    {% else %}
+      <div style="color: #6b778c; font-size: 12px; text-align: center; margin-top: 2rem;">No issues in Review</div>
+    {% endif %}
+  </div>
+
+  <!-- DONE / RESOLVED Column -->
+  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #00875a;">
+      <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #00875a; letter-spacing: 0.04em;">Done / Resolved</span>
+      <span style="font-size: 11px; background: #e3fcef; color: #006644; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
+        {{ columns.done|length }}
+      </span>
+    </div>
+    {% for issue in columns.done %}
+      {% include "projects/partials/board_card.html" %}
+    {% else %}
+      <div style="color: #6b778c; font-size: 12px; text-align: center; margin-top: 2rem;">No issues completed</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

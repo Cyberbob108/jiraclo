@@ -1,0 +1,76 @@
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+from typing import Optional
+from fastapi import Request, HTTPException, Depends
+from fastapi.responses import RedirectResponse
+from app.config import SECRET_KEY
+from app.models import User
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_hex(16)
+    iterations = 100_000
+    hash_bytes = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), iterations)
+    return f"pbkdf2_sha256${iterations}${salt}${hash_bytes.hex()}"
+
+def verify_password(password: str, hashed: str) -> bool:
+    try:
+        parts = hashed.split("$")
+        if len(parts) != 4 or parts[0] != "pbkdf2_sha256":
+            return False
+        iterations = int(parts[1])
+        salt = parts[2]
+        expected_hash = parts[3]
+        computed_hash = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), iterations).hex()
+        return hmac.compare_digest(expected_hash, computed_hash)
+    except Exception:
+        return False
+
+def sign_session(user_id: int) -> str:
+    raw = str(user_id)
+    signature = hmac.new(SECRET_KEY.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{raw}:{signature}"
+
+def verify_session(cookie_value: str) -> Optional[int]:
+    if not cookie_value or ":" not in cookie_value:
+        return None
+    raw, signature = cookie_value.split(":", 1)
+    expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+    if hmac.compare_digest(signature, expected_sig):
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+    return None
+
+def get_user_by_id(conn: sqlite3.Connection, user_id: int) -> Optional[User]:
+    row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not row:
+        return None
+    return User(
+        id=row["id"],
+        username=row["username"],
+        password_hash=row["password_hash"],
+        email=row["email"],
+        full_name=row["full_name"],
+        is_staff=bool(row["is_staff"]),
+        created_at=row["created_at"]
+    )
+
+def authenticate_user(conn: sqlite3.Connection, username: str, password: str) -> Optional[User]:
+    row = conn.execute("SELECT * FROM users WHERE username = ?", (username.strip(),)).fetchone()
+    if not row:
+        return None
+    if verify_password(password, row["password_hash"]):
+        return User(
+            id=row["id"],
+            username=row["username"],
+            password_hash=row["password_hash"],
+            email=row["email"],
+            full_name=row["full_name"],
+            is_staff=bool(row["is_staff"]),
+            created_at=row["created_at"]
+        )
+    return None

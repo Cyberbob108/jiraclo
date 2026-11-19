@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Team Dashboard - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
+  <div>
+    <h1 style="margin: 0; font-size: 1.75rem;">Team Dashboard</h1>
+    <p style="color: #64748b; margin: 0.25rem 0 0 0;">Team workload, logged hours, and project health</p>
+  </div>
+</div>
+
+<!-- Date Range Filter -->
+<div class="card" style="padding: 1rem; margin-bottom: 1.5rem;">
+  <form method="GET" action="/dashboard" style="display: flex; flex-wrap: wrap; gap: 1rem; align-items: end; margin: 0;">
+    <div>
+      <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">Start Date</label>
+      <input type="date" name="start_date" value="{{ start_date }}" required
+             style="padding: 0.35rem 0.65rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+    </div>
+
+    <div>
+      <label style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">End Date</label>
+      <input type="date" name="end_date" value="{{ end_date }}" required
+             style="padding: 0.35rem 0.65rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+    </div>
+
+    <div>
+      <button type="submit" class="btn btn-primary btn-sm" style="padding: 0.45rem 1rem;">Apply Range</button>
+    </div>
+
+    <div style="margin-left: auto; display: flex; gap: 0.5rem; align-items: center;">
+      <span style="font-size: 0.85rem; color: #64748b;">Presets:</span>
+      <a href="/dashboard?start_date={{ presets.this_week_start }}&end_date={{ presets.this_week_end }}"
+         class="btn btn-outline btn-sm {% if start_date == presets.this_week_start and end_date == presets.this_week_end %}style='font-weight: 700; background: #e2e8f0;'{% endif %}">
+        This Week
+      </a>
+      <a href="/dashboard?start_date={{ presets.last_week_start }}&end_date={{ presets.last_week_end }}"
+         class="btn btn-outline btn-sm {% if start_date == presets.last_week_start and end_date == presets.last_week_end %}style='font-weight: 700; background: #e2e8f0;'{% endif %}">
+        Last Week
+      </a>
+    </div>
+  </form>
+</div>
+
+<!-- Section 1: Team Members Overview -->
+<div class="card" style="padding: 0; overflow: hidden; margin-bottom: 1.5rem;">
+  <div style="background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0;">
+    <h3 style="margin: 0; font-size: 1.1rem; color: #0f172a;">
+      Team Members Summary (Range: {{ start_date }} to {{ end_date }})
+    </h3>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Team Member</th>
+        <th style="width: 140px; text-align: right;">Hours in Range</th>
+        <th style="width: 120px; text-align: center;">Open Issues</th>
+        <th style="width: 130px; text-align: center;">In Progress</th>
+        <th style="width: 130px; text-align: center;">Overdue</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in members_summary %}
+      <tr>
+        <td>
+          <a href="/dashboard/user/{{ m.user_id }}?start_date={{ start_date }}&end_date={{ end_date }}"
+             style="font-weight: 600; color: var(--primary); text-decoration: none;">
+            {{ m.full_name or m.username }}
+          </a>
+          <span style="color: #64748b; font-size: 0.8rem; margin-left: 0.35rem;">(@{{ m.username }})</span>
+          {% if m.is_staff %}<span class="badge-admin">ADMIN</span>{% endif %}
+        </td>
+        <td style="text-align: right; font-weight: 700; font-size: 0.95rem; color: #0284c7;">
+          <a href="/dashboard/user/{{ m.user_id }}?start_date={{ start_date }}&end_date={{ end_date }}" style="color: inherit; text-decoration: none;">
+            {{ m.hours_logged }}h
+          </a>
+        </td>
+        <td style="text-align: center; font-weight: 600;">{{ m.open_issues }}</td>
+        <td style="text-align: center; font-weight: 600; color: #1e40af;">{{ m.in_progress_issues }}</td>
+        <td style="text-align: center;">
+          {% if m.overdue_issues > 0 %}
+          <span class="badge" style="background: #fee2e2; color: #dc2626;">{{ m.overdue_issues }} overdue</span>
+          {% else %}
+          <span style="color: #64748b; font-size: 0.85rem;">0</span>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Section 2: Hours by Project -->
+<div class="card" style="padding: 0; overflow: hidden; margin-bottom: 1.5rem;">
+  <div style="background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0;">
+    <h3 style="margin: 0; font-size: 1.1rem; color: #0f172a;">
+      Project Hours Logged (Range: {{ start_date }} to {{ end_date }})
+    </h3>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 100px;">Key</th>
+        <th>Project Name</th>
+        <th style="width: 160px; text-align: right;">Total Hours in Range</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for p in project_hours %}
+      <tr>
+        <td>
+          <a href="/projects/{{ p.project_id }}/board" style="font-weight: 700; color: var(--primary); text-decoration: none;">
+            {{ p.project_key }}
+          </a>
+        </td>
+        <td style="font-weight: 500;">
+          <a href="/projects/{{ p.project_id }}/board" style="color: inherit; text-decoration: none;">
+            {{ p.project_name }}
+          </a>
+        </td>
+        <td style="text-align: right; font-weight: 700; font-size: 0.95rem; color: #0284c7;">
+          {{ p.total_hours }}h
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="3" style="text-align: center; color: #64748b; padding: 1.5rem;">No project hours logged in this range.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<!-- Section 3: Unassigned Open Issues -->
+<div class="card" style="padding: 0; overflow: hidden;">
+  <div style="background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0;">
+    <h3 style="margin: 0; font-size: 1.1rem; color: #0f172a;">
+      Unassigned Open Issues ({{ unassigned_issues|length }})
+    </h3>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 100px;">Key</th>
+        <th style="width: 80px;">Type</th>
+        <th>Title</th>
+        <th style="width: 120px;">Project</th>
+        <th style="width: 80px;">Priority</th>
+        <th style="width: 110px;">Status</th>
+        <th style="width: 110px;">Due Date</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for issue in unassigned_issues %}
+      <tr>
+        <td>
+          <a href="/issues/{{ issue.id }}" style="font-weight: 700; color: var(--primary); text-decoration: none;">
+            {{ issue.key }}
+          </a>
+        </td>
+        <td><span class="type-badge type-{{ issue.type }}">{{ issue.type }}</span></td>
+        <td>
+          <a href="/issues/{{ issue.id }}" style="color: inherit; text-decoration: none; font-weight: 500;">
+            {{ issue.title }}
+          </a>
+        </td>
+        <td>{{ issue.project_name }}</td>
+        <td>
+          <span class="priority-{{ issue.priority }}" style="font-size: 0.8rem; font-weight: 600;">
+            {{ issue.priority|upper }}
+          </span>
+        </td>
+        <td><span class="badge badge-{{ issue.status }}">{{ issue.status.replace('_', ' ') }}</span></td>
+        <td style="font-size: 0.85rem; color: #64748b;">{{ issue.due_date or '—' }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="7" style="text-align: center; color: #166534; padding: 1.5rem; background: #f0fdf4;">
+          ✓ All open issues are currently assigned!
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

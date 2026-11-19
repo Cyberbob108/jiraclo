@@ -1,0 +1,1304 @@
+{% extends "base.html" %}
+
+{% block title %}[{{ issue.key }}] {{ issue.title }} - MiniJira{% endblock %}
+
+{% block extra_head %}
+<style>
+  /* Issue View Layout */
+  .issue-container {
+    max-width: 1380px;
+    margin: 0 auto;
+  }
+  .issue-header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .issue-breadcrumbs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: #6b778c;
+  }
+  .issue-breadcrumbs a {
+    color: #0052cc;
+    text-decoration: none;
+    font-weight: 500;
+  }
+  .issue-title {
+    font-size: 22px;
+    font-weight: 600;
+    color: #172b4d;
+    margin: 4px 0 16px 0;
+    line-height: 1.25;
+  }
+
+  /* Action Toolbar (Screenshot 1 & 3 & 4) */
+  .issue-action-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    border-bottom: 1px solid #ebecf0;
+    padding-bottom: 14px;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .action-group-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    position: relative;
+  }
+  .action-group-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .btn-action {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #f4f5f7;
+    border: 1px solid #dfe1e6;
+    border-radius: 3px;
+    padding: 5px 11px;
+    font-size: 13px;
+    font-weight: 500;
+    color: #344563;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .btn-action:hover {
+    background: #ebecf0;
+    color: #172b4d;
+    text-decoration: none;
+  }
+
+  /* Dropdown Menus */
+  .dropdown-wrapper {
+    position: relative;
+    display: inline-block;
+  }
+  .dropdown-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    background: #ffffff;
+    border: 1px solid #dfe1e6;
+    border-radius: 3px;
+    box-shadow: 0 4px 12px rgba(9, 30, 66, 0.2);
+    min-width: 200px;
+    z-index: 1200;
+    padding: 6px 0;
+    margin-top: 4px;
+  }
+  .dropdown-wrapper.active .dropdown-menu {
+    display: block;
+  }
+  .dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 16px;
+    font-size: 13px;
+    color: #172b4d;
+    text-decoration: none;
+    cursor: pointer;
+    background: none;
+    border: none;
+    width: 100%;
+    text-align: left;
+  }
+  .dropdown-item:hover {
+    background-color: #f4f5f7;
+    color: #0052cc;
+    text-decoration: none;
+  }
+  .dropdown-divider {
+    border-top: 1px solid #ebecf0;
+    margin: 4px 0;
+  }
+
+  /* Status Transition Dropdown (Screenshot 4) */
+  .workflow-transition-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 16px;
+    font-size: 13px;
+    color: #172b4d;
+    cursor: pointer;
+    background: none;
+    border: none;
+    width: 100%;
+    text-align: left;
+  }
+  .workflow-transition-item:hover {
+    background-color: #ebf2ff;
+  }
+  .transition-arrow {
+    color: #6b778c;
+    font-size: 14px;
+  }
+
+  /* Two Column Main Content Grid */
+  .issue-main-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 32px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .issue-main-grid { grid-template-columns: 1fr; }
+  }
+
+  /* Collapsible Sections */
+  .jira-section {
+    margin-bottom: 20px;
+    border: 1px solid #ebecf0;
+    border-radius: 4px;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  .jira-section-header {
+    background: #fafbfc;
+    padding: 8px 14px;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #42526e;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    user-select: none;
+    border-bottom: 1px solid #ebecf0;
+  }
+  .jira-section-header:hover {
+    background: #f4f5f7;
+  }
+  .jira-section-header .chevron {
+    font-size: 11px;
+    color: #6b778c;
+    transition: transform 0.15s ease;
+  }
+  .jira-section.collapsed .jira-section-body {
+    display: none;
+  }
+  .jira-section.collapsed .chevron {
+    transform: rotate(-90deg);
+  }
+  .jira-section-body {
+    padding: 14px 16px;
+  }
+
+  /* Details 2-Column Property Grid */
+  .details-prop-grid {
+    display: grid;
+    grid-template-columns: 140px 1fr 140px 1fr;
+    gap: 8px 12px;
+    font-size: 13px;
+    align-items: center;
+  }
+  @media (max-width: 768px) {
+    .details-prop-grid { grid-template-columns: 120px 1fr; }
+  }
+  .prop-label {
+    color: #6b778c;
+    font-weight: 500;
+  }
+  .prop-value {
+    color: #172b4d;
+    word-break: break-word;
+  }
+
+  /* Labels Tag */
+  .label-tag {
+    background: #deebff;
+    color: #0747a6;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 3px;
+    display: inline-block;
+  }
+
+  /* Activity Tabs */
+  .activity-tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 2px solid #ebecf0;
+    margin-bottom: 16px;
+    padding-bottom: 2px;
+  }
+  .activity-tab-btn {
+    background: none;
+    border: none;
+    padding: 8px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #6b778c;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -4px;
+  }
+  .activity-tab-btn:hover {
+    color: #0052cc;
+  }
+  .activity-tab-btn.active {
+    color: #0052cc;
+    border-bottom-color: #0052cc;
+  }
+
+  /* Right Sidebar Details */
+  .sidebar-box {
+    margin-bottom: 22px;
+  }
+  .sidebar-box-title {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #6b778c;
+    margin-bottom: 10px;
+    letter-spacing: 0.04em;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .people-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 13px;
+  }
+  .people-info {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .user-avatar-sm {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #0052cc;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  /* Time Tracking Progress Bars (Screenshot 1) */
+  .time-tracking-row {
+    margin-bottom: 10px;
+    font-size: 12.5px;
+  }
+  .time-tracking-labels {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 3px;
+    color: #42526e;
+  }
+  .time-bar-bg {
+    width: 100%;
+    height: 7px;
+    background: #ebecf0;
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .time-bar-est { background: #4c9aff; height: 100%; border-radius: 3px; }
+  .time-bar-rem { background: #ffab00; height: 100%; border-radius: 3px; }
+  .time-bar-log { background: #36b37e; height: 100%; border-radius: 3px; }
+
+  /* Drag & Drop Attachments box */
+  .attachment-dropzone {
+    border: 2px dashed #dfe1e6;
+    border-radius: 4px;
+    padding: 24px;
+    text-align: center;
+    color: #6b778c;
+    font-size: 13px;
+    background: #fafbfc;
+    cursor: pointer;
+  }
+  .attachment-dropzone:hover {
+    border-color: #0052cc;
+    background: #ebf2ff;
+  }
+
+  /* Comments UI */
+  .comment-item {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 16px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #f4f5f7;
+  }
+  .comment-content {
+    flex: 1;
+  }
+  .comment-meta {
+    font-size: 12px;
+    color: #6b778c;
+    margin-bottom: 4px;
+  }
+  .comment-meta strong {
+    color: #172b4d;
+  }
+  .comment-body {
+    font-size: 13.5px;
+    color: #172b4d;
+    white-space: pre-wrap;
+    line-height: 1.4;
+  }
+
+  /* Work Log Modal specific styling (Screenshot 2) */
+  .worklog-modal {
+    max-width: 620px;
+  }
+  .rich-editor-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    background: #fafbfc;
+    border: 1px solid #dfe1e6;
+    border-bottom: none;
+    border-radius: 3px 3px 0 0;
+    padding: 4px 6px;
+    flex-wrap: wrap;
+  }
+  .editor-btn {
+    background: none;
+    border: 1px solid transparent;
+    padding: 3px 6px;
+    border-radius: 3px;
+    font-size: 12px;
+    color: #42526e;
+    cursor: pointer;
+  }
+  .editor-btn:hover { background: #ebecf0; color: #172b4d; }
+  .editor-mode-toggle {
+    margin-left: auto;
+    display: flex;
+    gap: 2px;
+  }
+  .mode-btn {
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    border: 1px solid #dfe1e6;
+    background: #f4f5f7;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+  .mode-btn.active {
+    background: #ebf2ff;
+    color: #0052cc;
+    border-color: #0052cc;
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="issue-container">
+  <!-- Breadcrumbs Bar (Screenshot 1) -->
+  <div class="issue-header-bar">
+    <div class="issue-breadcrumbs">
+      <span class="project-avatar-hex" style="width:20px; height:20px; font-size:11px; border-radius:3px;">🚀</span>
+      <a href="/projects/{{ issue.project_id }}/board">{{ issue.project_name }}</a>
+      <span>/</span>
+      {% if breadcrumb_parents %}
+        {% for p in breadcrumb_parents %}
+        <a href="/issues/{{ p.id }}">{{ p.key }}</a>
+        <span>/</span>
+        {% endfor %}
+      {% endif %}
+      <span style="font-weight: 700; color: #0052cc;">{{ issue.key }}</span>
+    </div>
+  </div>
+
+  <!-- Issue Title -->
+  <h1 class="issue-title">{{ issue.title }}</h1>
+
+  <!-- Action Toolbar (Screenshot 1, 3, 4) -->
+  <div class="issue-action-bar">
+    <div class="action-group-left">
+      <!-- Edit Button -->
+      <a href="/issues/{{ issue.id }}/edit" class="btn-action">
+        <span>✏️</span>
+        <span>Edit</span>
+      </a>
+
+      <!-- Add Comment Button -->
+      <button type="button" class="btn-action" onclick="focusCommentBox()">
+        <span>💬</span>
+        <span>Add comment</span>
+      </button>
+
+      <!-- Assign Button -->
+      <div class="dropdown-wrapper" id="assignDropdownWrapper">
+        <button type="button" class="btn-action" onclick="toggleDropdown('assignDropdownWrapper')">
+          <span>Assign</span>
+        </button>
+        <div class="dropdown-menu">
+          <form method="POST" action="/issues/{{ issue.id }}/assign" style="margin: 0;">
+            <input type="hidden" name="assignee_id" value="{{ current_user.id }}">
+            <button type="submit" class="dropdown-item"><strong>Assign to me</strong></button>
+          </form>
+          <div class="dropdown-divider"></div>
+          {% for u in users %}
+          <form method="POST" action="/issues/{{ issue.id }}/assign" style="margin: 0;">
+            <input type="hidden" name="assignee_id" value="{{ u.id }}">
+            <button type="submit" class="dropdown-item">{{ u.full_name or u.username }}</button>
+          </form>
+          {% endfor %}
+          <div class="dropdown-divider"></div>
+          <form method="POST" action="/issues/{{ issue.id }}/assign" style="margin: 0;">
+            <input type="hidden" name="assignee_id" value="">
+            <button type="submit" class="dropdown-item" style="color: #6b778c;">Unassigned</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- More ▾ Dropdown (Screenshot 3) -->
+      <div class="dropdown-wrapper" id="moreDropdownWrapper">
+        <button type="button" class="btn-action" onclick="toggleDropdown('moreDropdownWrapper')">
+          <span>More</span>
+          <span style="font-size: 10px;">▾</span>
+        </button>
+        <div class="dropdown-menu" style="min-width: 210px;">
+          <a class="dropdown-item" onclick="openLogWorkModal(); toggleDropdown('moreDropdownWrapper');">
+            <span>Log work</span>
+          </a>
+          <a class="dropdown-item" href="/projects/{{ issue.project_id }}/board">
+            <span>Find on a board</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Ranked to Top'); toggleDropdown('moreDropdownWrapper');">
+            <span>Rank to Top</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Ranked to Bottom'); toggleDropdown('moreDropdownWrapper');">
+            <span>Rank to Bottom</span>
+          </a>
+          <div class="dropdown-divider"></div>
+          <a class="dropdown-item" onclick="alert('File attachment prompt'); toggleDropdown('moreDropdownWrapper');">
+            <span>Attach files</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Attach screenshot'); toggleDropdown('moreDropdownWrapper');">
+            <span>Attach Screenshot</span>
+          </a>
+          <div class="dropdown-divider"></div>
+          <form method="POST" action="/issues/{{ issue.id }}/vote" style="margin: 0;">
+            <button type="submit" class="dropdown-item">Add vote</button>
+          </form>
+          <a class="dropdown-item" onclick="alert('Voters: {{ issue.votes }}'); toggleDropdown('moreDropdownWrapper');">
+            <span>Voters</span>
+          </a>
+          <form method="POST" action="/issues/{{ issue.id }}/watch" style="margin: 0;">
+            <button type="submit" class="dropdown-item">
+              {% if issue.watchers > 0 %}Stop watching{% else %}Watch issue{% endif %}
+            </button>
+          </form>
+          <a class="dropdown-item" onclick="alert('Watchers: {{ issue.watchers }}'); toggleDropdown('moreDropdownWrapper');">
+            <span>Watchers</span>
+          </a>
+          <div class="dropdown-divider"></div>
+          <a class="dropdown-item" href="/projects/{{ issue.project_id }}/issues/new?parent_id={{ issue.id }}">
+            <span>Create sub-task</span>
+          </a>
+          <a class="dropdown-item" href="/issues/{{ issue.id }}/edit">
+            <span>Convert to sub-task</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Create linked issue'); toggleDropdown('moreDropdownWrapper');">
+            <span>Create linked issue</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Move issue'); toggleDropdown('moreDropdownWrapper');">
+            <span>Move</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Link issue'); toggleDropdown('moreDropdownWrapper');">
+            <span>Link</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Clone issue'); toggleDropdown('moreDropdownWrapper');">
+            <span>Clone</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Labels'); toggleDropdown('moreDropdownWrapper');">
+            <span>Labels</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Exalate connector'); toggleDropdown('moreDropdownWrapper');">
+            <span>Exalate</span>
+          </a>
+          <a class="dropdown-item" onclick="alert('Connect external'); toggleDropdown('moreDropdownWrapper');">
+            <span>Connect</span>
+          </a>
+          {% if current_user.is_staff %}
+          <div class="dropdown-divider"></div>
+          <form method="POST" action="/issues/{{ issue.id }}/delete" onsubmit="return confirm('Permanently delete this issue and all child issues/logs?');" style="margin: 0;">
+            <button type="submit" class="dropdown-item" style="color: #de350b;">Delete</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Status Workflow Dropdown (Screenshot 4) -->
+      <div class="dropdown-wrapper" id="statusWorkflowWrapper">
+        <button type="button" class="btn-action" onclick="toggleDropdown('statusWorkflowWrapper')" style="background: #ebf2ff; border-color: #b3d4ff; font-weight: 600;">
+          <span class="jira-status-badge status-{{ issue.status }}">{{ issue.status.replace('_', ' ') }}</span>
+          <span style="font-size: 10px;">▾</span>
+        </button>
+        <div class="dropdown-menu" style="min-width: 250px;">
+          <!-- Start Progress -> In Progress -->
+          <form method="POST" action="/issues/{{ issue.id }}/status" style="margin: 0;">
+            <input type="hidden" name="status" value="in_progress">
+            <button type="submit" class="workflow-transition-item">
+              <span>Start Progress</span>
+              <span class="transition-arrow">➔</span>
+              <span class="jira-status-badge status-in_progress">In Progress</span>
+            </button>
+          </form>
+
+          <!-- Create P4 -> Open -->
+          <form method="POST" action="/issues/{{ issue.id }}/status" style="margin: 0;">
+            <input type="hidden" name="status" value="open">
+            <button type="submit" class="workflow-transition-item">
+              <span>Create P4</span>
+              <span class="transition-arrow">➔</span>
+              <span class="jira-status-badge status-open">Open</span>
+            </button>
+          </form>
+
+          <!-- Resolve Issue -> Resolved -->
+          <form method="POST" action="/issues/{{ issue.id }}/status" style="margin: 0;">
+            <input type="hidden" name="status" value="resolved">
+            <input type="hidden" name="resolution" value="Resolved">
+            <button type="submit" class="workflow-transition-item">
+              <span>Resolve Issue</span>
+              <span class="transition-arrow">➔</span>
+              <span class="jira-status-badge status-resolved">Resolved</span>
+            </button>
+          </form>
+
+          <!-- Close Issue -> Closed -->
+          <form method="POST" action="/issues/{{ issue.id }}/status" style="margin: 0;">
+            <input type="hidden" name="status" value="closed">
+            <input type="hidden" name="resolution" value="Closed">
+            <button type="submit" class="workflow-transition-item">
+              <span>Close Issue</span>
+              <span class="transition-arrow">➔</span>
+              <span class="jira-status-badge status-closed">Closed</span>
+            </button>
+          </form>
+
+          <!-- Review Issue -> Review -->
+          <form method="POST" action="/issues/{{ issue.id }}/status" style="margin: 0;">
+            <input type="hidden" name="status" value="review">
+            <button type="submit" class="workflow-transition-item">
+              <span>Review Issue</span>
+              <span class="transition-arrow">➔</span>
+              <span class="jira-status-badge status-review">Review</span>
+            </button>
+          </form>
+
+          <div class="dropdown-divider"></div>
+          <a class="dropdown-item" onclick="alert('Jira Classic Default Software Workflow: Open -> In Progress -> Review -> Resolved -> Closed.'); toggleDropdown('statusWorkflowWrapper');">
+            <span style="color: #6b778c;">View workflow</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Action Items -->
+    <div class="action-group-right">
+      <div class="dropdown-wrapper" id="exportDropdownWrapper">
+        <button type="button" class="btn-action" onclick="toggleDropdown('exportDropdownWrapper')">
+          <span>Export</span>
+          <span style="font-size: 10px;">▾</span>
+        </button>
+        <div class="dropdown-menu" style="right: 0; left: auto;">
+          <a class="dropdown-item" onclick="window.print()">Printable View</a>
+          <a class="dropdown-item" onclick="alert('XML export ready.')">Export XML</a>
+          <a class="dropdown-item" onclick="alert('Word export ready.')">Export Word</a>
+        </div>
+      </div>
+      <button type="button" class="icon-btn" onclick="navigator.clipboard.writeText(window.location.href); alert('Issue link copied to clipboard!');" title="Share issue link">
+        🔗
+      </button>
+    </div>
+  </div>
+
+  <!-- Main 2-Column Content (Screenshot 1) -->
+  <div class="issue-main-grid">
+    <!-- LEFT MAIN COLUMN -->
+    <div>
+      <!-- Details Section (Collapsible) -->
+      <div class="jira-section" id="detailsSection">
+        <div class="jira-section-header" onclick="toggleSection('detailsSection')">
+          <span>Details</span>
+          <span class="chevron">▾</span>
+        </div>
+        <div class="jira-section-body">
+          <div class="details-prop-grid">
+            <div class="prop-label">Type:</div>
+            <div class="prop-value">
+              {% if issue.type == 'story' %}📗 Story
+              {% elif issue.type == 'task' %}📋 Task
+              {% elif issue.type == 'bug' %}🐞 Bug
+              {% elif issue.type == 'epic' %}⚡ Epic
+              {% elif issue.type == 'subtask' %}↳ Sub-task
+              {% else %}{{ issue.type }}
+              {% endif %}
+            </div>
+
+            <div class="prop-label">Resolution:</div>
+            <div class="prop-value" style="font-weight: 500;">
+              {{ issue.resolution or 'Unresolved' }}
+            </div>
+
+            <div class="prop-label">Priority:</div>
+            <div class="prop-value">
+              {% if issue.priority in ('major', 'critical', 'blocker') %}
+                <span style="color: #de350b; font-weight: 600;">⏫ Major</span>
+              {% elif issue.priority == 'high' %}
+                <span style="color: #de350b;">⮝ High</span>
+              {% elif issue.priority == 'medium' %}
+                <span style="color: #ffab00;">⚌ Medium</span>
+              {% else %}
+                <span style="color: #00875a;">⮟ Low</span>
+              {% endif %}
+            </div>
+
+            <div class="prop-label">Fix Version/s:</div>
+            <div class="prop-value">
+              {% if issue.fix_version %}
+              <a href="/projects/{{ issue.project_id }}/releases" style="font-weight: 500;">{{ issue.fix_version }}</a>
+              {% else %}
+              <span style="color: #6b778c;">None</span>
+              {% endif %}
+            </div>
+
+            <div class="prop-label">Affects Version/s:</div>
+            <div class="prop-value" style="color: #6b778c;">None</div>
+
+            <div class="prop-label">Security Level:</div>
+            <div class="prop-value" style="color: #de350b; font-size: 12.5px;">
+              {{ issue.security_level or 'Unrestricted Access' }}
+            </div>
+
+            <div class="prop-label">Component/s:</div>
+            <div class="prop-value">
+              {% if issue.component %}
+              <a href="/projects/{{ issue.project_id }}/components">{{ issue.component }}</a>
+              {% else %}
+              <span style="color: #6b778c;">None</span>
+              {% endif %}
+            </div>
+
+            <div class="prop-label">Labels:</div>
+            <div class="prop-value">
+              {% if issue.labels %}
+                {% for lbl in issue.labels.split(',') %}
+                  <span class="label-tag">{{ lbl.strip() }}</span>
+                {% endfor %}
+              {% else %}
+                <span style="color: #6b778c;">None</span>
+              {% endif %}
+            </div>
+
+            <div class="prop-label">Sprint:</div>
+            <div class="prop-value" style="grid-column: 2 / -1;">
+              {% if sprints %}
+                {% for sp in sprints %}
+                  <span style="display: inline-block; margin-right: 12px; color: {% if sp.is_active %}#0052cc; font-weight: 600;{% else %}#6b778c;{% endif %}">
+                    {{ sp.name }}{% if not loop.last %},{% endif %}
+                  </span>
+                {% endfor %}
+              {% else %}
+                <span style="color: #6b778c;">None</span>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Description Section (Collapsible) -->
+      <div class="jira-section" id="descriptionSection">
+        <div class="jira-section-header" onclick="toggleSection('descriptionSection')">
+          <span>Description</span>
+          <span class="chevron">▾</span>
+        </div>
+        <div class="jira-section-body">
+          {% if issue.description %}
+          <div style="font-size: 13.5px; line-height: 1.5; color: #172b4d; white-space: pre-wrap;">
+            {{ issue.description }}
+          </div>
+          {% else %}
+          <div style="color: #6b778c; font-style: italic; cursor: pointer;" onclick="window.location.href='/issues/{{ issue.id }}/edit'">
+            Click to add description
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Epic Progress Bar (if Epic) -->
+      {% if issue.type == 'epic' and epic_progress %}
+      <div class="jira-section">
+        <div class="jira-section-header">
+          <span>Epic Progress</span>
+        </div>
+        <div class="jira-section-body">
+          <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; margin-bottom: 6px;">
+            <span>Completed Children: {{ epic_progress.done_children }} of {{ epic_progress.total_children }}</span>
+            <span style="color: #00875a;">{{ epic_progress.percentage }}%</span>
+          </div>
+          <div class="time-bar-bg" style="height: 10px;">
+            <div class="time-bar-log" style="width: {{ epic_progress.percentage }}%;"></div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Sub-tasks Section (if not Subtask) -->
+      {% if issue.type != 'subtask' %}
+      <div class="jira-section" id="subtasksSection">
+        <div class="jira-section-header" onclick="toggleSection('subtasksSection')">
+          <span>Sub-tasks ({{ children|length }})</span>
+          <a href="/projects/{{ issue.project_id }}/issues/new?parent_id={{ issue.id }}" class="btn-j btn-j-subtle" style="padding: 2px 8px; font-size: 11.5px;" onclick="event.stopPropagation();">
+            + Create sub-task
+          </a>
+        </div>
+        <div class="jira-section-body" style="padding: 0;">
+          {% if children %}
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <thead>
+              <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
+                <th style="padding: 8px 14px; width: 110px;">Key</th>
+                <th style="padding: 8px 10px; width: 70px;">Type</th>
+                <th style="padding: 8px 10px;">Summary</th>
+                <th style="padding: 8px 10px; width: 110px;">Status</th>
+                <th style="padding: 8px 10px; width: 130px;">Assignee</th>
+                <th style="padding: 8px 14px; width: 80px; text-align: right;">Logged</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for child in children %}
+              <tr style="border-bottom: 1px solid #f4f5f7;">
+                <td style="padding: 8px 14px;">
+                  <a href="/issues/{{ child.id }}" style="font-weight: 600; color: #0052cc;">{{ child.key }}</a>
+                </td>
+                <td style="padding: 8px 10px;">
+                  <span title="{{ child.type }}">↳ Sub</span>
+                </td>
+                <td style="padding: 8px 10px;">
+                  <a href="/issues/{{ child.id }}" style="color: #172b4d;">{{ child.title }}</a>
+                </td>
+                <td style="padding: 8px 10px;">
+                  <span class="jira-status-badge status-{{ child.status }}">{{ child.status.replace('_', ' ') }}</span>
+                </td>
+                <td style="padding: 8px 10px; color: #42526e;">{{ child.assignee_name or 'Unassigned' }}</td>
+                <td style="padding: 8px 14px; text-align: right; font-weight: 600;">{{ child.rolled_up_hours }}h</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <div style="padding: 14px 16px; color: #6b778c; font-size: 13px;">
+            No sub-tasks created. <a href="/projects/{{ issue.project_id }}/issues/new?parent_id={{ issue.id }}">Create a sub-task</a> to break down this work.
+          </div>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Traceability Section (Screenshot 1) -->
+      <div class="jira-section" id="traceabilitySection">
+        <div class="jira-section-header" onclick="toggleSection('traceabilitySection')">
+          <span>Traceability</span>
+          <span class="chevron">▾</span>
+        </div>
+        <div class="jira-section-body">
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #42526e;">
+            <span style="font-size: 16px;">📋</span>
+            <span>No test cases. <a href="#" onclick="alert('Test case management integration.'); return false;">Create a new test case</a> or add an existing one.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Attachments Section (Screenshot 1) -->
+      <div class="jira-section" id="attachmentsSection">
+        <div class="jira-section-header" onclick="toggleSection('attachmentsSection')">
+          <span>Attachments</span>
+          <span class="chevron">▾</span>
+        </div>
+        <div class="jira-section-body">
+          <div class="attachment-dropzone" onclick="alert('Drag and drop files to attach.')">
+            <span>☁️ Drop files to attach, or <span style="color: #0052cc; text-decoration: underline;">browse</span>.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Activity Section (Screenshot 1) -->
+      <div class="jira-section" id="activitySection">
+        <div class="jira-section-header" onclick="toggleSection('activitySection')">
+          <span>Activity</span>
+          <span class="chevron">▾</span>
+        </div>
+        <div class="jira-section-body">
+          <!-- Activity Tabs -->
+          <div class="activity-tabs">
+            <span style="font-size: 12px; font-weight: 700; color: #6b778c; margin-right: 4px;">All</span>
+            <button type="button" class="activity-tab-btn {% if active_tab == 'comments' %}active{% endif %}" onclick="switchActivityTab('comments')">
+              Comments ({{ comments|length }})
+            </button>
+            <button type="button" class="activity-tab-btn {% if active_tab == 'worklog' %}active{% endif %}" onclick="switchActivityTab('worklog')">
+              Work Log ({{ work_logs|length }})
+            </button>
+            <button type="button" class="activity-tab-btn {% if active_tab == 'history' %}active{% endif %}" onclick="switchActivityTab('history')">
+              History
+            </button>
+            <button type="button" class="activity-tab-btn {% if active_tab == 'activity' %}active{% endif %}" onclick="switchActivityTab('activity')">
+              Activity
+            </button>
+          </div>
+
+          <!-- Comments Tab Content -->
+          <div id="tabContentComments" style="display: {% if active_tab == 'comments' %}block{% else %}none{% endif %};">
+            {% if comments %}
+              {% for c in comments %}
+              <div class="comment-item">
+                <div class="user-avatar-sm">{{ (c.user_full_name or c.user_username)[0]|upper }}</div>
+                <div class="comment-content">
+                  <div class="comment-meta">
+                    <strong>{{ c.user_full_name or c.user_username }}</strong> added a comment - <span>{{ c.created_at }}</span>
+                    {% if current_user.is_staff or current_user.id == c.user_id %}
+                    <form method="POST" action="/comments/{{ c.id }}/delete" style="display: inline; margin-left: 8px;">
+                      <input type="hidden" name="return_url" value="/issues/{{ issue.id }}?tab=comments">
+                      <button type="submit" onclick="return confirm('Delete this comment?');" style="background:none; border:none; color:#de350b; font-size:11.5px; cursor:pointer;">Delete</button>
+                    </form>
+                    {% endif %}
+                  </div>
+                  <div class="comment-body">{{ c.body }}</div>
+                </div>
+              </div>
+              {% endfor %}
+            {% else %}
+              <p style="color: #6b778c; font-size: 13px; margin-bottom: 16px;">There are no comments yet on this issue.</p>
+            {% endif %}
+
+            <!-- Add Comment Input Box (Screenshot 1) -->
+            <div style="display: flex; gap: 12px; margin-top: 16px; align-items: flex-start;">
+              <div class="user-avatar-sm" style="margin-top: 4px;">{{ current_user.username[0]|upper }}</div>
+              <div style="flex: 1;">
+                <form method="POST" action="/issues/{{ issue.id }}/comments" id="commentForm">
+                  <textarea name="body" id="commentTextarea" class="form-control" rows="3" placeholder="Write a comment..." required></textarea>
+                  <div style="display: flex; gap: 8px; margin-top: 8px;">
+                    <button type="submit" class="btn-j btn-j-primary">Save</button>
+                    <button type="button" class="btn-j btn-j-subtle" onclick="document.getElementById('commentTextarea').value=''">Cancel</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Work Log Tab Content -->
+          <div id="tabContentWorklog" style="display: {% if active_tab == 'worklog' %}block{% else %}none{% endif %};">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+              <span style="font-size: 13px; color: #42526e;">
+                Logged on this issue: <strong>{{ own_hours }}h</strong> (Rolled up: <strong>{{ rolled_up_hours }}h</strong>)
+              </span>
+              <button type="button" class="btn-j btn-j-primary" onclick="openLogWorkModal()" style="font-size: 12px;">
+                + Log work
+              </button>
+            </div>
+
+            {% if work_logs %}
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+              <thead>
+                <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
+                  <th style="padding: 8px 12px; width: 110px;">Date</th>
+                  <th style="padding: 8px 12px; width: 140px;">User</th>
+                  <th style="padding: 8px 12px; width: 80px;">Time Spent</th>
+                  <th style="padding: 8px 12px;">Description</th>
+                  <th style="padding: 8px 12px; width: 90px; text-align: right;">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for wl in work_logs %}
+                <tr style="border-bottom: 1px solid #f4f5f7;">
+                  <td style="padding: 8px 12px;">{{ wl.date }}</td>
+                  <td style="padding: 8px 12px; font-weight: 500;">{{ wl.user_full_name or wl.user_username }}</td>
+                  <td style="padding: 8px 12px; font-weight: 700; color: #00875a;">{{ wl.hours }}h</td>
+                  <td style="padding: 8px 12px; color: #344563;">{{ wl.note or '—' }}</td>
+                  <td style="padding: 8px 12px; text-align: right;">
+                    {% if current_user.is_staff or current_user.id == wl.user_id %}
+                    <form method="POST" action="/worklogs/{{ wl.id }}/delete" onsubmit="return confirm('Delete this work log?');" style="display: inline; margin: 0;">
+                      <input type="hidden" name="issue_id" value="{{ issue.id }}">
+                      <button type="submit" style="background:none; border:none; color:#de350b; font-size:12px; cursor:pointer;">Delete</button>
+                    </form>
+                    {% else %}
+                    <span style="color: #94a3b8; font-size: 11px;">View only</span>
+                    {% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            {% else %}
+            <p style="color: #6b778c; font-size: 13px;">No work logged on this issue yet.</p>
+            {% endif %}
+          </div>
+
+          <!-- History Tab Content -->
+          <div id="tabContentHistory" style="display: {% if active_tab == 'history' %}block{% else %}none{% endif %};">
+            <p style="color: #6b778c; font-size: 13px;">Issue created on {{ issue.created_at }}. Last updated at {{ issue.updated_at }}.</p>
+          </div>
+
+          <!-- Activity Tab Content -->
+          <div id="tabContentActivity" style="display: {% if active_tab == 'activity' %}block{% else %}none{% endif %};">
+            <p style="color: #6b778c; font-size: 13px;">Activity stream synchronized with Jira project events.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT SIDEBAR COLUMN (Screenshot 1) -->
+    <div>
+      <!-- People Section -->
+      <div class="sidebar-box">
+        <div class="sidebar-box-title">People</div>
+        
+        <div class="people-row">
+          <span style="color: #6b778c;">Assignee:</span>
+          <div class="people-info">
+            <div class="user-avatar-sm">{{ (issue.assignee_name or 'U')[0]|upper }}</div>
+            <span style="font-weight: 500;">{{ issue.assignee_name or 'Unassigned' }}</span>
+            <span title="User information" style="cursor: pointer; color: #0052cc; font-size: 12px;">ℹ️</span>
+          </div>
+        </div>
+
+        <div class="people-row">
+          <span style="color: #6b778c;">Reporter:</span>
+          <div class="people-info">
+            <div class="user-avatar-sm" style="background: #42526e;">{{ (issue.reporter_name or 'R')[0]|upper }}</div>
+            <span style="font-weight: 500;">{{ issue.reporter_name or 'Reporter' }}</span>
+            <span title="User information" style="cursor: pointer; color: #0052cc; font-size: 12px;">ℹ️</span>
+          </div>
+        </div>
+
+        <div class="people-row">
+          <span style="color: #6b778c;">Votes:</span>
+          <div>
+            <span style="font-weight: 700; margin-right: 6px;">{{ issue.votes }}</span>
+            <form method="POST" action="/issues/{{ issue.id }}/vote" style="display: inline;">
+              <button type="submit" style="background:none; border:none; color:#0052cc; cursor:pointer; font-size:12px; padding:0;">Vote for this issue</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="people-row">
+          <span style="color: #6b778c;">Watchers:</span>
+          <div>
+            <span style="font-weight: 700; margin-right: 6px;">{{ issue.watchers }}</span>
+            <form method="POST" action="/issues/{{ issue.id }}/watch" style="display: inline;">
+              <button type="submit" style="background:none; border:none; color:#0052cc; cursor:pointer; font-size:12px; padding:0;">
+                {% if issue.watchers > 0 %}Stop watching this issue{% else %}Start watching{% endif %}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dates Section -->
+      <div class="sidebar-box">
+        <div class="sidebar-box-title">Dates</div>
+        <div class="people-row">
+          <span style="color: #6b778c;">Created:</span>
+          <span style="color: #172b4d;">{{ issue.created_at[:16] }}</span>
+        </div>
+        <div class="people-row">
+          <span style="color: #6b778c;">Updated:</span>
+          <span style="color: #172b4d;">{{ issue.updated_at[:16] }}</span>
+        </div>
+        {% if issue.due_date %}
+        <div class="people-row">
+          <span style="color: #6b778c;">Due Date:</span>
+          <span style="color: #172b4d; font-weight: 500;">{{ issue.due_date }}</span>
+        </div>
+        {% endif %}
+      </div>
+
+      <!-- Time Tracking Section (Screenshot 1 & 2) -->
+      <div class="sidebar-box">
+        <div class="sidebar-box-title">
+          <span>Time Tracking</span>
+          <button type="button" class="btn-j btn-j-subtle" onclick="openLogWorkModal()" title="Log work" style="padding: 1px 6px; font-size: 14px; font-weight: 700; color: #0052cc;">
+            +
+          </button>
+        </div>
+
+        <!-- Estimated -->
+        <div class="time-tracking-row">
+          <div class="time-tracking-labels">
+            <span>Estimated:</span>
+            <strong>{{ time_bars.est_h }}h</strong>
+          </div>
+          <div class="time-bar-bg">
+            <div class="time-bar-est" style="width: {{ time_bars.est_pct }}%;"></div>
+          </div>
+        </div>
+
+        <!-- Remaining -->
+        <div class="time-tracking-row">
+          <div class="time-tracking-labels">
+            <span>Remaining:</span>
+            <strong style="color: #ffab00;">{{ time_bars.rem_h }}h</strong>
+          </div>
+          <div class="time-bar-bg">
+            <div class="time-bar-rem" style="width: {{ time_bars.rem_pct }}%;"></div>
+          </div>
+        </div>
+
+        <!-- Logged -->
+        <div class="time-tracking-row">
+          <div class="time-tracking-labels">
+            <span>Logged:</span>
+            <strong style="color: #00875a;">{{ time_bars.log_h }}h</strong>
+          </div>
+          <div class="time-bar-bg">
+            <div class="time-bar-log" style="width: {{ time_bars.log_pct }}%;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Agile Section (Screenshot 1) -->
+      <div class="sidebar-box">
+        <div class="sidebar-box-title">Agile</div>
+        
+        <div style="margin-bottom: 8px;">
+          <div style="color: #6b778c; font-size: 12px; margin-bottom: 2px;">Active Sprint:</div>
+          <div style="font-size: 13px; color: #0052cc; font-weight: 600;">
+            {% if active_sprint %}
+              {{ active_sprint.name }} {% if active_sprint.end_date %}ends {{ active_sprint.end_date }}{% endif %}
+            {% else %}
+              <span style="color: #6b778c; font-weight: normal;">None</span>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if completed_sprints %}
+        <div style="margin-bottom: 12px;">
+          <div style="color: #6b778c; font-size: 12px; margin-bottom: 2px;">Completed Sprints:</div>
+          {% for cs in completed_sprints %}
+          <div style="font-size: 12px; color: #42526e; margin-bottom: 2px;">
+            {{ cs.name }} {% if cs.end_date %}ended {{ cs.end_date }}{% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <div>
+          <a href="/projects/{{ issue.project_id }}/board" style="font-size: 12.5px; font-weight: 500;">
+            🔍 Find on a board
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================================================= -->
+<!-- Log Work Modal Dialog (Screenshot 2 Exact Recreation)                      -->
+<!-- ========================================================================= -->
+<div class="jira-modal-backdrop" id="logWorkModal">
+  <div class="jira-modal-dialog worklog-modal">
+    <div class="jira-modal-header">
+      <h2 class="jira-modal-title">Log Work: {{ issue.key }}</h2>
+      <button type="button" class="jira-modal-close" onclick="closeLogWorkModal()">✕</button>
+    </div>
+
+    <form method="POST" action="/issues/{{ issue.id }}/worklogs">
+      <div class="jira-modal-body">
+        <!-- Time Spent* -->
+        <div class="form-group">
+          <label class="form-label">
+            Time Spent <span class="required">*</span>
+            <span style="font-weight: normal; color: #6b778c; margin-left: 6px;">(eg. 3w 4d 12h)</span>
+            <span title="Format like 2h, 1d 4h, 30m" style="cursor: pointer; color: #0052cc;">❓</span>
+          </label>
+          <input type="text" name="time_spent" class="form-control" placeholder="e.g. 2h or 3w 4d 12h" required autofocus>
+          <div class="form-hint">An estimate of how much time you have spent working.</div>
+        </div>
+
+        <!-- Date Started* -->
+        <div class="form-group">
+          <label class="form-label">Date Started <span class="required">*</span></label>
+          <div style="position: relative;">
+            <input type="date" name="date" class="form-control" value="{{ today }}" required>
+          </div>
+        </div>
+
+        <!-- Remaining Estimate Options (Screenshot 2) -->
+        <div class="form-group">
+          <label class="form-label">Remaining Estimate</label>
+          
+          <div style="margin-bottom: 6px;">
+            <label style="font-size: 13px; color: #172b4d; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+              <input type="radio" name="remaining_mode" value="auto" checked onchange="toggleRemainingInputs()">
+              <span>Adjust automatically</span>
+            </label>
+            <div style="margin-left: 20px; font-size: 11.5px; color: #6b778c;">
+              the estimate will be reduced by the amount of work done, but never below 0.
+            </div>
+          </div>
+
+          <div style="margin-bottom: 6px;">
+            <label style="font-size: 13px; color: #172b4d; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+              <input type="radio" name="remaining_mode" value="existing" onchange="toggleRemainingInputs()">
+              <span>Use existing estimate of {{ time_bars.rem_h|round|int if time_bars.rem_h is defined and time_bars.rem_h % 1 == 0 else time_bars.rem_h }}h</span>
+            </label>
+          </div>
+
+          <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
+            <label style="font-size: 13px; color: #172b4d; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+              <input type="radio" name="remaining_mode" value="set" id="radioSet" onchange="toggleRemainingInputs()">
+              <span>Set to</span>
+            </label>
+            <input type="text" name="new_remaining" id="inputSet" class="form-control" style="width: 130px; padding: 3px 8px; font-size: 12.5px;" placeholder="eg. 3w 4d 12h" disabled>
+          </div>
+
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <label style="font-size: 13px; color: #172b4d; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+              <input type="radio" name="remaining_mode" value="reduce" id="radioReduce" onchange="toggleRemainingInputs()">
+              <span>Reduce by</span>
+            </label>
+            <input type="text" name="reduce_by" id="inputReduce" class="form-control" style="width: 130px; padding: 3px 8px; font-size: 12.5px;" placeholder="eg. 3w 4d 12h" disabled>
+          </div>
+        </div>
+
+        <!-- Attachment -->
+        <div class="form-group">
+          <label class="form-label">Attachment</label>
+          <div class="attachment-dropzone" style="padding: 12px; font-size: 12px;">
+            <span>☁️ Drop files to attach, or <span style="color: #0052cc; text-decoration: underline;">browse</span>.</span>
+          </div>
+        </div>
+
+        <!-- Work Description Editor (Screenshot 2) -->
+        <div class="form-group">
+          <label class="form-label">Work Description</label>
+          
+          <!-- Formatting Toolbar -->
+          <div class="rich-editor-toolbar">
+            <button type="button" class="editor-btn">Style ▾</button>
+            <button type="button" class="editor-btn" style="font-weight: 700;">B</button>
+            <button type="button" class="editor-btn" style="font-style: italic;">I</button>
+            <button type="button" class="editor-btn" style="text-decoration: underline;">U</button>
+            <button type="button" class="editor-btn" style="color: #de350b;">A ▾</button>
+            <button type="button" class="editor-btn">🔗 ▾</button>
+            <button type="button" class="editor-btn">📎 ▾</button>
+            <button type="button" class="editor-btn">🔢</button>
+            <button type="button" class="editor-btn">☰</button>
+            <button type="button" class="editor-btn">😀 ▾</button>
+            <button type="button" class="editor-btn">➕ ▾</button>
+            
+            <div class="editor-mode-toggle">
+              <button type="button" class="mode-btn active">Visual</button>
+              <button type="button" class="mode-btn">Text</button>
+            </div>
+          </div>
+
+          <textarea name="note" class="form-control" rows="4" style="border-radius: 0 0 3px 3px;" placeholder="Describe what work was performed..."></textarea>
+          
+          <div style="margin-top: 6px; font-size: 12px; color: #6b778c; display: flex; align-items: center; gap: 4px;">
+            <span>🔒</span>
+            <span>Viewable by All Users</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="jira-modal-footer">
+        <span style="font-size: 12px; color: #0052cc; cursor: pointer;">
+          Find more time-tracking apps...
+        </span>
+        <div class="jira-modal-footer-right">
+          <button type="submit" class="btn-j btn-j-primary">Log</button>
+          <button type="button" class="btn-j btn-j-subtle" onclick="closeLogWorkModal()">Cancel</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function toggleDropdown(wrapperId) {
+    const el = document.getElementById(wrapperId);
+    if (!el) return;
+    const wasActive = el.classList.contains('active');
+    document.querySelectorAll('.dropdown-wrapper').forEach(w => w.classList.remove('active'));
+    if (!wasActive) el.classList.add('active');
+  }
+
+  // Close dropdowns on outside click
+  window.addEventListener('click', function(e) {
+    if (!e.target.closest('.dropdown-wrapper')) {
+      document.querySelectorAll('.dropdown-wrapper').forEach(w => w.classList.remove('active'));
+    }
+  });
+
+  function toggleSection(sectionId) {
+    const s = document.getElementById(sectionId);
+    if (s) s.classList.toggle('collapsed');
+  }
+
+  function switchActivityTab(tabName) {
+    document.querySelectorAll('.activity-tab-btn').forEach(b => b.classList.remove('active'));
+    const btn = event ? event.target : null;
+    if (btn) btn.classList.add('active');
+
+    document.getElementById('tabContentComments').style.display = (tabName === 'comments') ? 'block' : 'none';
+    document.getElementById('tabContentWorklog').style.display = (tabName === 'worklog') ? 'block' : 'none';
+    document.getElementById('tabContentHistory').style.display = (tabName === 'history') ? 'block' : 'none';
+    document.getElementById('tabContentActivity').style.display = (tabName === 'activity') ? 'block' : 'none';
+  }
+
+  function focusCommentBox() {
+    switchActivityTab('comments');
+    const tb = document.getElementById('commentTextarea');
+    if (tb) {
+      tb.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      tb.focus();
+    }
+  }
+
+  function openLogWorkModal() {
+    document.getElementById('logWorkModal').classList.add('active');
+  }
+  function closeLogWorkModal() {
+    document.getElementById('logWorkModal').classList.remove('active');
+  }
+
+  function toggleRemainingInputs() {
+    const radioSet = document.getElementById('radioSet');
+    const inputSet = document.getElementById('inputSet');
+    const radioReduce = document.getElementById('radioReduce');
+    const inputReduce = document.getElementById('inputReduce');
+
+    inputSet.disabled = !radioSet.checked;
+    inputReduce.disabled = !radioReduce.checked;
+    if (radioSet.checked) inputSet.focus();
+    if (radioReduce.checked) inputReduce.focus();
+  }
+</script>
+{% endblock %}

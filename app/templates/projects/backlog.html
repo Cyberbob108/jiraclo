@@ -1,0 +1,206 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.key }} - Backlog - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+  <div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">{{ project.name }} Backlog</h1>
+    <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">Plan sprints, organize issues, and prioritize backlog items.</p>
+  </div>
+  <div style="display: flex; gap: 8px;">
+    <button type="button" class="btn-j" onclick="openCreateSprintModal()">+ Create Sprint</button>
+    <button type="button" class="btn-j btn-j-primary" onclick="openGlobalCreateModal()">+ Create Issue</button>
+  </div>
+</div>
+
+<!-- Sprints List -->
+{% for sp in sprints %}
+<div class="jira-section" style="margin-bottom: 20px;">
+  <div class="jira-section-header" style="padding: 10px 16px; background: {% if sp.is_active %}#deebff{% elif sp.is_completed %}#f4f5f7{% else %}#fafbfc{% endif %};">
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <span style="font-size: 14px; font-weight: 700; color: #172b4d;">{{ sp.name }}</span>
+      {% if sp.is_active %}
+      <span class="jira-status-badge status-in_progress">ACTIVE</span>
+      {% elif sp.is_completed %}
+      <span class="jira-status-badge status-closed">COMPLETED</span>
+      {% else %}
+      <span class="jira-status-badge status-open">PLANNED</span>
+      {% endif %}
+      {% if sp.start_date or sp.end_date %}
+      <span style="font-size: 12px; color: #6b778c;">({{ sp.start_date or '' }} to {{ sp.end_date or '' }})</span>
+      {% endif %}
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 8px;">
+      {% if not sp.is_active and not sp.is_completed %}
+      <form method="POST" action="/sprints/{{ sp.id }}/start" style="margin: 0;">
+        <input type="hidden" name="return_url" value="/projects/{{ project.id }}/backlog">
+        <button type="submit" class="btn-j btn-j-primary" style="padding: 3px 9px; font-size: 12px;">Start Sprint</button>
+      </form>
+      {% elif sp.is_active %}
+      <form method="POST" action="/sprints/{{ sp.id }}/complete" style="margin: 0;">
+        <input type="hidden" name="return_url" value="/projects/{{ project.id }}/backlog">
+        <button type="submit" class="btn-j" style="padding: 3px 9px; font-size: 12px; background: #00875a; color: #fff; border-color: #00875a;">Complete Sprint</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="jira-section-body" style="padding: 0;">
+    {% set sp_issues = sprint_issues_map.get(sp.id, []) %}
+    {% if sp_issues %}
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+      <tbody>
+        {% for issue in sp_issues %}
+        <tr style="border-bottom: 1px solid #f4f5f7;">
+          <td style="padding: 8px 14px; width: 120px;">
+            <a href="/issues/{{ issue.id }}" style="font-weight: 700; color: #0052cc;">{{ issue.key }}</a>
+          </td>
+          <td style="padding: 8px 10px; width: 80px;">
+            {% if issue.type == 'story' %}📗 Story
+            {% elif issue.type == 'task' %}📋 Task
+            {% elif issue.type == 'bug' %}🐞 Bug
+            {% elif issue.type == 'epic' %}⚡ Epic
+            {% else %}↳ Sub
+            {% endif %}
+          </td>
+          <td style="padding: 8px 10px;">
+            <a href="/issues/{{ issue.id }}" style="color: #172b4d;">{{ issue.title }}</a>
+          </td>
+          <td style="padding: 8px 10px; width: 110px;">
+            <span class="jira-status-badge status-{{ issue.status }}">{{ issue.status.replace('_', ' ') }}</span>
+          </td>
+          <td style="padding: 8px 10px; width: 130px; color: #42526e;">
+            {{ issue.assignee_name or 'Unassigned' }}
+          </td>
+          <td style="padding: 8px 14px; width: 130px; text-align: right;">
+            <form method="POST" action="/issues/{{ issue.id }}/sprint" style="margin: 0; display: inline;">
+              <input type="hidden" name="return_url" value="/projects/{{ project.id }}/backlog">
+              <input type="hidden" name="sprint_id" value="">
+              <button type="submit" style="background:none; border:none; color:#6b778c; font-size:11px; cursor:pointer;">Move to Backlog</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding: 14px 16px; color: #6b778c; font-size: 12.5px;">
+      Plan a sprint by dragging or moving issues from the backlog.
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endfor %}
+
+<!-- Backlog Issues Section -->
+<div class="jira-section">
+  <div class="jira-section-header" style="background: #fafbfc; padding: 10px 16px;">
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <span style="font-size: 14px; font-weight: 700; color: #172b4d;">Backlog ({{ backlog_issues|length }})</span>
+    </div>
+  </div>
+  <div class="jira-section-body" style="padding: 0;">
+    {% if backlog_issues %}
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+      <tbody>
+        {% for issue in backlog_issues %}
+        <tr style="border-bottom: 1px solid #f4f5f7;">
+          <td style="padding: 8px 14px; width: 120px;">
+            <a href="/issues/{{ issue.id }}" style="font-weight: 700; color: #0052cc;">{{ issue.key }}</a>
+          </td>
+          <td style="padding: 8px 10px; width: 80px;">
+            {% if issue.type == 'story' %}📗 Story
+            {% elif issue.type == 'task' %}📋 Task
+            {% elif issue.type == 'bug' %}🐞 Bug
+            {% elif issue.type == 'epic' %}⚡ Epic
+            {% else %}↳ Sub
+            {% endif %}
+          </td>
+          <td style="padding: 8px 10px;">
+            <a href="/issues/{{ issue.id }}" style="color: #172b4d;">{{ issue.title }}</a>
+          </td>
+          <td style="padding: 8px 10px; width: 110px;">
+            <span class="jira-status-badge status-{{ issue.status }}">{{ issue.status.replace('_', ' ') }}</span>
+          </td>
+          <td style="padding: 8px 10px; width: 130px; color: #42526e;">
+            {{ issue.assignee_name or 'Unassigned' }}
+          </td>
+          <td style="padding: 8px 14px; width: 160px; text-align: right;">
+            {% if sprints %}
+            <form method="POST" action="/issues/{{ issue.id }}/sprint" style="margin: 0; display: inline;">
+              <input type="hidden" name="return_url" value="/projects/{{ project.id }}/backlog">
+              <select name="sprint_id" onchange="this.form.submit()" style="font-size: 11px; padding: 2px 4px; border: 1px solid #dfe1e6; border-radius: 3px;">
+                <option value="">Move to Sprint...</option>
+                {% for sp in sprints %}
+                  {% if not sp.is_completed %}
+                  <option value="{{ sp.id }}">{{ sp.name }}</option>
+                  {% endif %}
+                {% endfor %}
+              </select>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding: 16px; color: #6b778c; font-size: 13px;">
+      All issues are assigned to sprints!
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Create Sprint Modal -->
+<div class="jira-modal-backdrop" id="createSprintModal">
+  <div class="jira-modal-dialog" style="max-width: 480px;">
+    <div class="jira-modal-header">
+      <h2 class="jira-modal-title">Create Sprint</h2>
+      <button type="button" class="jira-modal-close" onclick="closeCreateSprintModal()">✕</button>
+    </div>
+    <form method="POST" action="/projects/{{ project.id }}/sprints/new">
+      <div class="jira-modal-body">
+        <div class="form-group">
+          <label class="form-label">Sprint Name <span class="required">*</span></label>
+          <input type="text" name="name" class="form-control" placeholder="e.g. Sprint 5 QA Integration" required autofocus>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Sprint Goal</label>
+          <textarea name="goal" class="form-control" rows="2" placeholder="What does the team aim to achieve?"></textarea>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label class="form-label">Start Date</label>
+            <input type="date" name="start_date" class="form-control">
+          </div>
+          <div class="form-group">
+            <label class="form-label">End Date</label>
+            <input type="date" name="end_date" class="form-control">
+          </div>
+        </div>
+      </div>
+      <div class="jira-modal-footer">
+        <div></div>
+        <div class="jira-modal-footer-right">
+          <button type="button" class="btn-j btn-j-subtle" onclick="closeCreateSprintModal()">Cancel</button>
+          <button type="submit" class="btn-j btn-j-primary">Create Sprint</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function openCreateSprintModal() {
+    document.getElementById('createSprintModal').classList.add('active');
+  }
+  function closeCreateSprintModal() {
+    document.getElementById('createSprintModal').classList.remove('active');
+  }
+</script>
+{% endblock %}

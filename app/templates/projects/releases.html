@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.key }} - Releases - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+  <div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">{{ project.name }} Releases</h1>
+    <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">Track versions, release candidates, and scope completion.</p>
+  </div>
+  <div>
+    <button type="button" class="btn-j btn-j-primary" onclick="alert('Release packaging wizard');">+ Create Version</button>
+  </div>
+</div>
+
+<div class="jira-section">
+  <div class="jira-section-header" style="background: #fafbfc; padding: 12px 18px;">
+    <span style="font-size: 14px; font-weight: 700; color: #172b4d;">Project Versions & Build Status</span>
+  </div>
+  <div class="jira-section-body" style="padding: 0;">
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+      <thead>
+        <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
+          <th style="padding: 10px 16px; width: 180px;">Version / Release</th>
+          <th style="padding: 10px 14px; width: 140px;">Status</th>
+          <th style="padding: 10px 14px;">Issues Included</th>
+          <th style="padding: 10px 16px; width: 160px; text-align: right;">Progress</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for ver, ver_issues in versions.items() %}
+        {% set total_v = ver_issues|length %}
+        {% set done_v = ver_issues|selectattr('status', 'in', ['done', 'resolved', 'closed'])|list|length %}
+        {% set pct = (done_v / total_v * 100)|round|int if total_v > 0 else 0 %}
+        <tr style="border-bottom: 1px solid #f4f5f7;">
+          <td style="padding: 12px 16px;">
+            <strong style="color: #0052cc; font-size: 14px;">🏷️ {{ ver }}</strong>
+          </td>
+          <td style="padding: 12px 14px;">
+            {% if pct == 100 %}
+            <span class="jira-status-badge status-closed">RELEASED</span>
+            {% else %}
+            <span class="jira-status-badge status-in_progress">IN PROGRESS</span>
+            {% endif %}
+          </td>
+          <td style="padding: 12px 14px;">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              {% for i in ver_issues[:6] %}
+              <a href="/issues/{{ i.id }}" class="label-tag" style="text-decoration: none;">{{ i.key }}</a>
+              {% endfor %}
+              {% if ver_issues|length > 6 %}
+              <span style="font-size: 11px; color: #6b778c;">+{{ ver_issues|length - 6 }} more</span>
+              {% endif %}
+            </div>
+          </td>
+          <td style="padding: 12px 16px; text-align: right;">
+            <div style="font-size: 12px; margin-bottom: 3px;">
+              <strong>{{ done_v }}/{{ total_v }}</strong> ({{ pct }}%)
+            </div>
+            <div class="time-bar-bg" style="height: 6px;">
+              <div class="time-bar-log" style="width: {{ pct }}%;"></div>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

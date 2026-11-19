@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Plans & Strategy - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+  <div>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">Strategy & Work Planning</h1>
+    <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">Align startup initiatives, track strategic objectives, and monitor epic progress rollups.</p>
+  </div>
+  <div>
+    <button type="button" class="btn-j btn-j-primary" onclick="openNewStrategyModal()">+ New Strategic Objective</button>
+  </div>
+</div>
+
+<!-- Strategic Initiatives Cards -->
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; margin-bottom: 32px;">
+  {% for s in strategies %}
+  <div style="background: #ffffff; border: 1px solid #dfe1e6; border-radius: 4px; padding: 18px; box-shadow: 0 1px 3px rgba(9,30,66,0.08);">
+    <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
+      <span class="jira-status-badge status-in_progress" style="font-size: 11px;">{{ s.quarter }}</span>
+      <form method="POST" action="/plans/{{ s.id }}/delete" onsubmit="return confirm('Delete this strategy objective?');" style="margin: 0;">
+        <input type="hidden" name="return_url" value="/plans">
+        <button type="submit" style="background:none; border:none; color:#de350b; font-size:12px; cursor:pointer;" title="Delete objective">✕</button>
+      </form>
+    </div>
+
+    <h3 style="margin: 0 0 8px 0; font-size: 16px; font-weight: 600; color: #172b4d;">{{ s.title }}</h3>
+    <p style="color: #42526e; font-size: 13px; line-height: 1.4; margin: 0 0 14px 0;">{{ s.description }}</p>
+
+    <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #6b778c; border-top: 1px solid #f4f5f7; padding-top: 10px;">
+      <span>Leader: <strong>{{ s.owner_name or 'Unassigned' }}</strong></span>
+      <span style="color: #00875a; font-weight: 600;">ACTIVE STRATEGY</span>
+    </div>
+  </div>
+  {% else %}
+  <div style="grid-column: 1 / -1; padding: 24px; text-align: center; background: #fafbfc; border: 1px dashed #dfe1e6; border-radius: 4px; color: #6b778c;">
+    No strategic initiatives defined yet. Click <strong>+ New Strategic Objective</strong> to define company targets.
+  </div>
+  {% endfor %}
+</div>
+
+<!-- Epics Roadmap & Execution Alignment -->
+<div class="jira-section">
+  <div class="jira-section-header" style="background: #fafbfc; padding: 12px 18px;">
+    <span style="font-size: 14px; font-weight: 700; color: #172b4d;">Initiative & Epic Execution Alignment</span>
+  </div>
+  <div class="jira-section-body" style="padding: 0;">
+    {% if epics %}
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+      <thead>
+        <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
+          <th style="padding: 10px 16px; width: 120px;">Epic Key</th>
+          <th style="padding: 10px 14px;">Epic Title</th>
+          <th style="padding: 10px 14px; width: 130px;">Project</th>
+          <th style="padding: 10px 14px; width: 120px;">Status</th>
+          <th style="padding: 10px 16px; width: 220px;">Progress</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in epics %}
+        {% set ep = item.epic %}
+        {% set prog = item.progress %}
+        <tr style="border-bottom: 1px solid #f4f5f7;">
+          <td style="padding: 10px 16px;">
+            <a href="/issues/{{ ep.id }}" style="font-weight: 700; color: #0052cc;">⚡ {{ ep.key }}</a>
+          </td>
+          <td style="padding: 10px 14px;">
+            <a href="/issues/{{ ep.id }}" style="color: #172b4d; font-weight: 500;">{{ ep.title }}</a>
+          </td>
+          <td style="padding: 10px 14px; color: #42526e;">
+            {{ ep.project_name }} ({{ ep.project_key }})
+          </td>
+          <td style="padding: 10px 14px;">
+            <span class="jira-status-badge status-{{ ep.status }}">{{ ep.status.replace('_', ' ') }}</span>
+          </td>
+          <td style="padding: 10px 16px;">
+            <div style="display: flex; justify-content: space-between; font-size: 11.5px; margin-bottom: 3px;">
+              <span>{{ prog.done_children }}/{{ prog.total_children }} done</span>
+              <strong style="color: #00875a;">{{ prog.percentage }}%</strong>
+            </div>
+            <div class="time-bar-bg" style="height: 6px;">
+              <div class="time-bar-log" style="width: {{ prog.percentage }}%;"></div>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <div style="padding: 20px; color: #6b778c; text-align: center;">No epics found. Create an Epic to track progress rollups.</div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Modal: New Strategy Objective -->
+<div class="jira-modal-backdrop" id="newStrategyModal">
+  <div class="jira-modal-dialog" style="max-width: 520px;">
+    <div class="jira-modal-header">
+      <h2 class="jira-modal-title">New Strategic Objective</h2>
+      <button type="button" class="jira-modal-close" onclick="closeNewStrategyModal()">✕</button>
+    </div>
+    <form method="POST" action="/plans/new">
+      <div class="jira-modal-body">
+        <div class="form-group">
+          <label class="form-label">Objective Title <span class="required">*</span></label>
+          <input type="text" name="title" class="form-control" placeholder="e.g. 99.99% Reliability for Location Platform" required autofocus>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Strategic Description</label>
+          <textarea name="description" class="form-control" rows="3" placeholder="Explain the business impact and measurable key results..."></textarea>
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+          <div class="form-group">
+            <label class="form-label">Target Quarter</label>
+            <input type="text" name="quarter" class="form-control" value="Q4 2026" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Aligned Project</label>
+            <select name="project_id" class="form-control">
+              <option value="">Company-Wide</option>
+              {% if all_projects %}
+                {% for p in all_projects %}
+                <option value="{{ p.id }}">{{ p.name }} ({{ p.key }})</option>
+                {% endfor %}
+              {% endif %}
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="jira-modal-footer">
+        <div></div>
+        <div class="jira-modal-footer-right">
+          <button type="button" class="btn-j btn-j-subtle" onclick="closeNewStrategyModal()">Cancel</button>
+          <button type="submit" class="btn-j btn-j-primary">Save Strategy</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+  function openNewStrategyModal() {
+    document.getElementById('newStrategyModal').classList.add('active');
+  }
+  function closeNewStrategyModal() {
+    document.getElementById('newStrategyModal').classList.remove('active');
+  }
+</script>
+{% endblock %}

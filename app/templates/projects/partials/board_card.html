@@ -1,0 +1,74 @@
+<div class="board-card" style="background:#ffffff; border:1px solid #dfe1e6; border-radius:3px; padding:10px; margin-bottom:8px; box-shadow:0 1px 2px rgba(9,30,66,0.08); transition:box-shadow 0.15s ease;">
+  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+    <div style="display: flex; align-items: center; gap: 5px;">
+      <span style="font-size: 13px;">
+        {% if issue.type == 'story' %}📗
+        {% elif issue.type == 'task' %}📋
+        {% elif issue.type == 'bug' %}🐞
+        {% elif issue.type == 'epic' %}⚡
+        {% else %}↳
+        {% endif %}
+      </span>
+      <a href="/issues/{{ issue.id }}" style="font-weight: 700; color: #0052cc; font-size: 12.5px; text-decoration: none;">
+        {{ issue.key }}
+      </a>
+    </div>
+    <span style="font-size: 12px;" title="Priority: {{ issue.priority }}">
+      {% if issue.priority in ('major', 'critical', 'blocker') %}⏫
+      {% elif issue.priority == 'high' %}⮝
+      {% elif issue.priority == 'medium' %}⚌
+      {% else %}⮟
+      {% endif %}
+    </span>
+  </div>
+
+  <div style="font-weight: 500; font-size: 13px; color: #172b4d; margin-bottom: 6px; line-height: 1.3;">
+    <a href="/issues/{{ issue.id }}" style="color: inherit; text-decoration: none;">
+      {{ issue.title }}
+    </a>
+  </div>
+
+  {% if issue.parent_key %}
+  <div style="font-size: 11px; color: #6b778c; margin-bottom: 6px;">
+    ↳ <a href="/issues/{{ issue.parent_id }}" style="color: #6b778c;">{{ issue.parent_key }}</a>
+  </div>
+  {% endif %}
+
+  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; color: #6b778c; margin-top: 8px;">
+    <div style="display: flex; align-items: center; gap: 5px;">
+      <div style="width: 20px; height: 20px; border-radius: 50%; background: #dfe1e6; color: #42526e; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700;">
+        {{ (issue.assignee_name or 'U')[0]|upper }}
+      </div>
+      <span style="color: #42526e; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+        {{ issue.assignee_name or 'Unassigned' }}
+      </span>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 6px;">
+      {% if issue.rolled_up_hours > 0 %}
+      <span style="background: #e3fcef; color: #006644; font-weight: 600; padding: 1px 5px; border-radius: 3px;" title="Logged hours">
+        ⏱ {{ issue.rolled_up_hours }}h
+      </span>
+      {% endif %}
+      {% if issue.estimate_hours %}
+      <span style="background: #ebf2ff; color: #0052cc; font-weight: 600; padding: 1px 5px; border-radius: 3px;" title="Estimate">
+        {{ issue.estimate_hours }}h
+      </span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #f4f5f7; display: flex; justify-content: space-between; align-items: center;">
+    <span style="font-size: 11px; color: #6b778c;">Move:</span>
+    <form method="POST" action="/issues/{{ issue.id }}/status" style="margin: 0;">
+      <input type="hidden" name="return_url" value="/projects/{{ issue.project_id }}/board{% if query_string %}?{{ query_string }}{% endif %}">
+      <select name="status" onchange="this.form.submit()" style="font-size: 11.5px; padding: 2px 4px; border: 1px solid #dfe1e6; border-radius: 3px; background: #fafbfc; color: #172b4d;">
+        <option value="open" {% if issue.status in ('open', 'todo') %}selected{% endif %}>Open</option>
+        <option value="in_progress" {% if issue.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+        <option value="review" {% if issue.status == 'review' %}selected{% endif %}>Review</option>
+        <option value="resolved" {% if issue.status in ('resolved', 'done') %}selected{% endif %}>Resolved</option>
+        <option value="closed" {% if issue.status == 'closed' %}selected{% endif %}>Closed</option>
+      </select>
+    </form>
+  </div>
+</div>

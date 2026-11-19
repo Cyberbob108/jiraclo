@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block title %}User Management - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+  <div>
+    <h1 style="margin: 0; font-size: 1.75rem;">User Management</h1>
+    <p style="color: #64748b; margin: 0.25rem 0 0 0;">Create and manage team members and administrators</p>
+  </div>
+</div>
+
+{% if message %}
+<div class="alert alert-success">{{ message }}</div>
+{% endif %}
+{% if error %}
+<div class="alert alert-error">{{ error }}</div>
+{% endif %}
+
+<div style="display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; align-items: start;">
+  <!-- Users List -->
+  <div class="card" style="padding: 0; overflow: hidden;">
+    <div style="background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0;">
+      <h3 style="margin: 0; font-size: 1.1rem; color: #0f172a;">All Users ({{ users|length }})</h3>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th>Username</th>
+          <th>Full Name</th>
+          <th>Email</th>
+          <th style="width: 100px;">Role</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for u in users %}
+        <tr>
+          <td style="font-weight: 600;">{{ u.username }}</td>
+          <td>{{ u.full_name or '—' }}</td>
+          <td style="color: #64748b; font-size: 0.85rem;">{{ u.email or '—' }}</td>
+          <td>
+            {% if u.is_staff %}
+            <span class="badge-admin">ADMIN</span>
+            {% else %}
+            <span class="badge" style="background: #e2e8f0; color: #475569;">MEMBER</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Create User Form -->
+  <div class="card">
+    <h3 style="margin-top: 0; font-size: 1.1rem; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem;">
+      Create New User
+    </h3>
+
+    <form method="POST" action="/admin/users/new">
+      <div style="margin-bottom: 0.75rem;">
+        <label for="username" style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">
+          Username <span style="color: #dc2626;">*</span>
+        </label>
+        <input type="text" id="username" name="username" required
+               style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div style="margin-bottom: 0.75rem;">
+        <label for="password" style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">
+          Password <span style="color: #dc2626;">*</span>
+        </label>
+        <input type="password" id="password" name="password" required
+               style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div style="margin-bottom: 0.75rem;">
+        <label for="full_name" style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">Full Name</label>
+        <input type="text" id="full_name" name="full_name"
+               style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div style="margin-bottom: 0.75rem;">
+        <label for="email" style="display: block; font-size: 0.8rem; font-weight: 500; margin-bottom: 0.25rem;">Email</label>
+        <input type="email" id="email" name="email"
+               style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div style="margin-bottom: 1.25rem;">
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer;">
+          <input type="checkbox" name="is_staff" value="1">
+          <span>Administrator (is_staff)</span>
+        </label>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-sm" style="width: 100%; padding: 0.5rem;">Create User</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+
+{% block title %}Work Logs: {{ member.display_name }} - MiniJira{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 1rem;">
+  <a href="/dashboard?start_date={{ start_date }}&end_date={{ end_date }}" style="color: #64748b; text-decoration: none; font-size: 0.9rem;">
+    ← Back to Team Dashboard
+  </a>
+</div>
+
+<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
+  <div>
+    <h1 style="margin: 0; font-size: 1.75rem;">{{ member.display_name }}'s Work Logs</h1>
+    <p style="color: #64748b; margin: 0.25rem 0 0 0;">
+      Range: <strong>{{ start_date }}</strong> to <strong>{{ end_date }}</strong>
+    </p>
+  </div>
+  <div class="card" style="margin: 0; padding: 0.75rem 1.25rem; text-align: center;">
+    <div style="font-size: 0.8rem; color: #64748b; font-weight: 500;">Total in Range</div>
+    <div style="font-size: 1.5rem; font-weight: 700; color: var(--primary);">{{ total_hours }}h</div>
+  </div>
+</div>
+
+{% for project_group in project_groups %}
+<div class="card" style="padding: 0; overflow: hidden; margin-bottom: 1.5rem;">
+  <div style="background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
+    <div>
+      <span class="badge" style="background: #e2e8f0; font-size: 0.85rem;">{{ project_group.project_key }}</span>
+      <span style="font-weight: 600; color: #0f172a; margin-left: 0.5rem;">{{ project_group.project_name }}</span>
+    </div>
+    <span style="font-weight: 600; color: #0284c7; font-size: 0.9rem;">
+      Subtotal: {{ project_group.total_hours }}h
+    </span>
+  </div>
+
+  <div style="padding: 1rem;">
+    {% for issue_group in project_group.issues %}
+    <div style="margin-bottom: 1.25rem; {% if not loop.last %}border-bottom: 1px dashed #e2e8f0; padding-bottom: 1.25rem;{% endif %}">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+        <div>
+          <span class="type-badge type-{{ issue_group.issue_type }}">{{ issue_group.issue_type }}</span>
+          <a href="/issues/{{ issue_group.issue_id }}" style="font-weight: 700; color: var(--primary); text-decoration: none; margin-left: 0.35rem;">
+            {{ issue_group.issue_key }}
+          </a>
+          <span style="font-weight: 600; margin-left: 0.35rem; color: #1e293b;">
+            {{ issue_group.issue_title }}
+          </span>
+        </div>
+        <span style="font-size: 0.85rem; font-weight: 600; color: #475569;">
+          {{ issue_group.total_hours }}h
+        </span>
+      </div>
+
+      <table style="margin-top: 0.25rem; background: #fafafa; border: 1px solid #f1f5f9; border-radius: 4px;">
+        <thead>
+          <tr>
+            <th style="width: 120px;">Date</th>
+            <th style="width: 80px;">Hours</th>
+            <th>Note</th>
+            <th style="width: 90px; text-align: right;">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in issue_group.logs %}
+          <tr>
+            <td style="font-size: 0.85rem;">{{ log.date }}</td>
+            <td style="font-weight: 600; font-size: 0.85rem;">{{ log.hours }}h</td>
+            <td style="font-size: 0.85rem; color: #475569;">{{ log.note or '—' }}</td>
+            <td style="text-align: right;">
+              <form method="POST" action="/worklogs/{{ log.id }}/delete" onsubmit="return confirm('Delete this work log?');" style="display: inline; margin: 0;">
+                <input type="hidden" name="return_url" value="/dashboard/user/{{ member.id }}?start_date={{ start_date }}&end_date={{ end_date }}">
+                <button type="submit" class="btn btn-outline btn-sm" style="color: #dc2626; border-color: #fca5a5; padding: 0.15rem 0.4rem; font-size: 0.75rem;">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% else %}
+<div class="card" style="text-align: center; padding: 3rem 1rem; color: #64748b;">
+  <p style="font-size: 1.1rem; margin: 0;">No work logs recorded by {{ member.display_name }} in this date range.</p>
+</div>
+{% endfor %}
+{% endblock %}

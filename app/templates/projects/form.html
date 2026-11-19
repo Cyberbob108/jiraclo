@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+
+{% block title %}{% if project %}Edit {{ project.name }}{% else %}New Project{% endif %} - MiniJira{% endblock %}
+
+{% block content %}
+<div style="max-width: 600px; margin: 1rem auto;">
+  <div style="margin-bottom: 1rem;">
+    <a href="/projects" style="color: #64748b; text-decoration: none; font-size: 0.9rem;">← Back to Projects</a>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top: 0;">{% if project %}Edit Project: {{ project.key }}{% else %}Create New Project{% endif %}</h2>
+
+    {% if error %}
+    <div class="alert alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="{% if project %}/projects/{{ project.id }}/edit{% else %}/projects/new{% endif %}">
+      {% if not project %}
+      <div style="margin-bottom: 1rem;">
+        <label for="key" style="display: block; font-weight: 500; margin-bottom: 0.35rem;">
+          Project Key <span style="color: #dc2626;">*</span>
+        </label>
+        <input type="text" id="key" name="key" value="{{ key or '' }}" maxlength="5" required
+               placeholder="e.g. WEB, OPS, APP" style="width: 100%; text-transform: uppercase; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+        <small style="color: #64748b; display: block; margin-top: 0.25rem;">2-5 uppercase letters. Unique across projects.</small>
+      </div>
+      {% endif %}
+
+      <div style="margin-bottom: 1rem;">
+        <label for="name" style="display: block; font-weight: 500; margin-bottom: 0.35rem;">
+          Project Name <span style="color: #dc2626;">*</span>
+        </label>
+        <input type="text" id="name" name="name" value="{{ (project.name if project else name) or '' }}" required
+               placeholder="e.g. Customer Web Portal" style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+      </div>
+
+      <div style="margin-bottom: 1rem;">
+        <label for="description" style="display: block; font-weight: 500; margin-bottom: 0.35rem;">Description</label>
+        <textarea id="description" name="description" rows="3"
+                  style="width: 100%; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;">{{ (project.description if project else description) or '' }}</textarea>
+      </div>
+
+      {% if project %}
+      <div style="margin-bottom: 1.5rem;">
+        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+          <input type="checkbox" name="is_archived" value="1" {% if project.is_archived %}checked{% endif %}>
+          <span>Archive this project (read-only)</span>
+        </label>
+      </div>
+      {% endif %}
+
+      <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+        <a href="/projects" class="btn btn-outline">Cancel</a>
+        <button type="submit" class="btn btn-primary">
+          {% if project %}Save Changes{% else %}Create Project{% endif %}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

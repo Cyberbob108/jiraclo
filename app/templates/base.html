@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block title %}mymitraa.com - Project & Task Management{% endblock %}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --jira-blue: #514ad7;
+      --jira-blue-hover: #433bc6;
+      --jira-accent: #6c63ff;
+      --jira-nav-bg: #ffffff;
+      --jira-border: #e2e0f8;
+      --jira-sidebar-bg: #f8f8fc;
+      --jira-sidebar-border: #edeafd;
+      --jira-text: #1a1a2e;
+      --jira-text-subtle: #6c698d;
+      --jira-link: #514ad7;
+      --jira-green: #00875a;
+      --jira-orange: #ffab00;
+      --jira-red: #de350b;
+      --jira-badge-open: #42526e;
+      --jira-badge-prog: #514ad7;
+      --jira-badge-resolved: #00875a;
+      --jira-badge-closed: #006644;
+      --jira-badge-review: #344563;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+      font-size: 14px;
+      line-height: 1.42857143;
+      color: var(--jira-text);
+      background-color: #ffffff;
+    }
+
+    a { color: var(--jira-link); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Global Navigation Bar */
+    .top-nav {
+      height: 48px;
+      background: var(--jira-nav-bg);
+      border-bottom: 1px solid var(--jira-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+    .top-nav-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 800;
+      font-size: 16px;
+      color: #172b4d;
+      margin-right: 12px;
+      text-decoration: none;
+      letter-spacing: -0.02em;
+    }
+    .brand-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 3.5px solid #de350b;
+      display: inline-block;
+    }
+    .nav-item {
+      position: relative;
+      font-size: 13.5px;
+      font-weight: 500;
+      color: #42526e;
+      padding: 6px 10px;
+      border-radius: 3px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      user-select: none;
+    }
+    .nav-item:hover {
+      background-color: #ebecf0;
+      color: #172b4d;
+      text-decoration: none;
+    }
+    .nav-item .chevron { font-size: 10px; color: #6b778c; }
+    
+    /* Top Dropdown menus */
+    .nav-dropdown {
+      display: none;
+      position: absolute;
+      top: 100%;
+      left: 0;
+      background: #ffffff;
+      border: 1px solid var(--jira-border);
+      border-radius: 3px;
+      box-shadow: 0 4px 8px -2px rgba(9, 30, 66, 0.25), 0 0 1px rgba(9, 30, 66, 0.31);
+      min-width: 220px;
+      z-index: 1050;
+      padding: 6px 0;
+      margin-top: 2px;
+    }
+    .nav-item:hover .nav-dropdown,
+    .nav-item:focus-within .nav-dropdown {
+      display: block;
+    }
+    .nav-dropdown a, .nav-dropdown button {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 7px 16px;
+      font-size: 13px;
+      color: #334155;
+      text-decoration: none;
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+    .nav-dropdown a:hover, .nav-dropdown button:hover {
+      background: #f4f5f7;
+      color: var(--jira-blue);
+      text-decoration: none;
+    }
+    .nav-dropdown-divider {
+      border-top: 1px solid var(--jira-border);
+      margin: 4px 0;
+    }
+
+    /* Primary Create Button */
+    .btn-jira-create {
+      background: linear-gradient(90deg, #6c63ff, #514ad7);
+      color: #ffffff !important;
+      font-weight: 600;
+      font-size: 13px;
+      padding: 6px 14px;
+      border-radius: 4px;
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-left: 6px;
+      box-shadow: 0 2px 8px rgba(108, 99, 255, 0.32);
+      transition: opacity 0.15s ease;
+    }
+    .btn-jira-create:hover {
+      opacity: 0.9;
+      text-decoration: none;
+    }
+
+    /* Top Nav Right */
+    .top-nav-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .top-search-form {
+      position: relative;
+      margin: 0;
+    }
+    .top-search-input {
+      background: #f4f5f7;
+      border: 1px solid #dfe1e6;
+      border-radius: 3px;
+      padding: 5px 10px 5px 28px;
+      font-size: 13px;
+      width: 180px;
+      transition: all 0.2s ease;
+      outline: none;
+    }
+    .top-search-input:focus {
+      background: #ffffff;
+      border-color: var(--jira-blue);
+      box-shadow: 0 0 0 1px var(--jira-blue);
+      width: 240px;
+    }
+    .top-search-icon {
+      position: absolute;
+      left: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #6b778c;
+      font-size: 12px;
+      pointer-events: none;
+    }
+    .icon-btn {
+      color: #42526e;
+      background: none;
+      border: none;
+      padding: 6px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+    .icon-btn:hover {
+      background-color: #ebecf0;
+      color: #172b4d;
+    }
+    .avatar-pill {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #172b4d;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 3px;
+    }
+    .avatar-circle {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #dfe1e6;
+      color: #42526e;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    /* Layout Shell: Left Project Sidebar + Content */
+    .app-shell {
+      display: flex;
+      min-height: calc(100vh - 48px);
+    }
+    .sidebar {
+      width: 240px;
+      min-width: 240px;
+      background: var(--jira-sidebar-bg);
+      border-right: 1px solid var(--jira-sidebar-border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: width 0.2s ease, min-width 0.2s ease;
+      position: sticky;
+      top: 48px;
+      height: calc(100vh - 48px);
+      overflow-y: auto;
+    }
+    .sidebar.collapsed {
+      width: 20px;
+      min-width: 20px;
+      overflow: hidden;
+    }
+    .sidebar.collapsed .sidebar-content {
+      display: none;
+    }
+    .sidebar-header {
+      padding: 16px 14px 10px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .project-avatar-hex {
+      width: 32px;
+      height: 32px;
+      background: #0052cc;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    .project-header-text {
+      overflow: hidden;
+    }
+    .project-title-link {
+      font-weight: 700;
+      font-size: 14px;
+      color: #172b4d;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: block;
+      text-decoration: none;
+    }
+    .board-switcher {
+      font-size: 11.5px;
+      color: #6b778c;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      margin-top: 2px;
+    }
+    .board-switcher:hover { color: #172b4d; }
+
+    .sidebar-menu {
+      list-style: none;
+      padding: 8px 0;
+      margin: 0;
+    }
+    .sidebar-item a {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      color: #42526e;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-decoration: none;
+      border-left: 3px solid transparent;
+    }
+    .sidebar-item a:hover {
+      background-color: #ebecf0;
+      color: #172b4d;
+    }
+    .sidebar-item.active a {
+      background-color: #ebf2ff;
+      color: var(--jira-blue);
+      border-left-color: var(--jira-blue);
+      font-weight: 600;
+    }
+    .sidebar-item .item-icon {
+      font-size: 14px;
+      width: 18px;
+      text-align: center;
+    }
+
+    .sidebar-section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: #6b778c;
+      padding: 16px 16px 4px 16px;
+      letter-spacing: 0.05em;
+    }
+    .sidebar-shortcut-hint {
+      font-size: 11.5px;
+      color: #6b778c;
+      padding: 0 16px 6px 16px;
+      line-height: 1.3;
+    }
+    .sidebar-add-shortcut {
+      color: var(--jira-blue);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 4px 16px;
+      display: inline-block;
+      cursor: pointer;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--jira-sidebar-border);
+      padding: 10px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: #6b778c;
+      background: #fafbfc;
+    }
+    .sidebar-footer a { color: #42526e; text-decoration: none; display: flex; align-items: center; gap: 6px; }
+    .sidebar-footer a:hover { color: #172b4d; }
+    .sidebar-collapse-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: #6b778c;
+      font-size: 14px;
+      padding: 4px 6px;
+      border-radius: 3px;
+    }
+    .sidebar-collapse-btn:hover { background: #ebecf0; color: #172b4d; }
+
+    /* Content Area */
+    .content-area {
+      flex: 1;
+      padding: 20px 32px 60px 32px;
+      background: #ffffff;
+      overflow-y: auto;
+      min-width: 0;
+    }
+
+    /* Badges & Tags */
+    .jira-status-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .status-open, .status-todo { background: #dfe1e6; color: #42526e; }
+    .status-in_progress { background: #0052cc; color: #ffffff; }
+    .status-review { background: #344563; color: #ffffff; }
+    .status-resolved, .status-done { background: #00875a; color: #ffffff; }
+    .status-closed { background: #006644; color: #ffffff; }
+
+    .jira-type-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      margin-right: 4px;
+    }
+    .priority-icon {
+      font-size: 13px;
+      margin-right: 4px;
+    }
+
+    /* Modal Dialogs (Jira Server Style) */
+    .jira-modal-backdrop {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(9, 30, 66, 0.54);
+      z-index: 2000;
+      align-items: center;
+      justify-content: center;
+    }
+    .jira-modal-backdrop.active {
+      display: flex;
+    }
+    .jira-modal-dialog {
+      background: #ffffff;
+      border-radius: 3px;
+      width: 90%;
+      max-width: 680px;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 8px 16px -4px rgba(9, 30, 66, 0.25), 0 0 1px rgba(9, 30, 66, 0.31);
+      overflow: hidden;
+      animation: modalFadeIn 0.15s ease-out;
+    }
+    @keyframes modalFadeIn {
+      from { opacity: 0; transform: translateY(-12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .jira-modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--jira-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .jira-modal-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #172b4d;
+      margin: 0;
+    }
+    .jira-modal-close {
+      background: none;
+      border: none;
+      font-size: 20px;
+      color: #6b778c;
+      cursor: pointer;
+      padding: 0 4px;
+    }
+    .jira-modal-close:hover { color: #172b4d; }
+    .jira-modal-body {
+      padding: 20px;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .jira-modal-footer {
+      padding: 14px 20px;
+      border-top: 1px solid var(--jira-border);
+      background: #fafbfc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .jira-modal-footer-right {
+      display: flex;
+      gap: 10px;
+    }
+
+    /* Jira Buttons */
+    .btn-j {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 3px;
+      border: 1px solid #dfe1e6;
+      background: #f4f5f7;
+      color: #344563;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.1s ease;
+    }
+    .btn-j:hover {
+      background: #ebecf0;
+      color: #172b4d;
+      text-decoration: none;
+    }
+    .btn-j-primary {
+      background: var(--jira-blue);
+      border-color: var(--jira-blue);
+      color: #ffffff !important;
+      font-weight: 600;
+    }
+    .btn-j-primary:hover {
+      background: var(--jira-blue-hover);
+      border-color: var(--jira-blue-hover);
+    }
+    .btn-j-subtle {
+      background: transparent;
+      border-color: transparent;
+      color: #6b778c;
+    }
+    .btn-j-subtle:hover {
+      background: #ebecf0;
+      color: #172b4d;
+    }
+    .btn-j-danger {
+      background: #de350b;
+      border-color: #de350b;
+      color: #ffffff !important;
+    }
+    .btn-j-danger:hover {
+      background: #bf2600;
+    }
+
+    /* Alerts */
+    .jira-alert {
+      padding: 10px 14px;
+      border-radius: 3px;
+      margin-bottom: 16px;
+      font-size: 13.5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .jira-alert-success { background: #e3fcef; color: #006644; border: 1px solid #abf5d1; }
+    .jira-alert-error { background: #ffebe6; color: #de350b; border: 1px solid #ffbdad; }
+    .alert { padding: 10px 14px; border-radius: 3px; margin-bottom: 16px; font-size: 13.5px; }
+    .alert-error { background: #ffebe6; color: #de350b; border: 1px solid #ffbdad; }
+    .alert-success { background: #e3fcef; color: #006644; border: 1px solid #abf5d1; }
+
+    /* Compatibility Helpers */
+    .card { background: #ffffff; border: 1px solid #dfe1e6; border-radius: 4px; padding: 18px; margin-bottom: 16px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 12px; border-radius: 3px; border: 1px solid #dfe1e6; background: #f4f5f7; color: #344563; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; }
+    .btn:hover { background: #ebecf0; color: #172b4d; text-decoration: none; }
+    .btn-primary { background: var(--jira-blue); border-color: var(--jira-blue); color: #fff !important; }
+    .btn-primary:hover { background: var(--jira-blue-hover); }
+    .btn-outline { background: transparent; border-color: #dfe1e6; color: #344563; }
+    .btn-outline:hover { background: #f4f5f7; }
+    .btn-danger { background: #de350b; border-color: #de350b; color: #fff !important; }
+    .btn-sm { padding: 3px 8px; font-size: 12px; }
+    .badge { display: inline-block; padding: 2px 7px; border-radius: 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge-todo { background: #dfe1e6; color: #42526e; }
+    .badge-in_progress { background: #0052cc; color: #fff; }
+    .badge-done { background: #00875a; color: #fff; }
+    .type-badge { font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 3px; text-transform: uppercase; }
+    .type-epic { background: #fae8ff; color: #86198f; }
+    .type-story { background: #dcfce7; color: #15803d; }
+    .type-task { background: #e0f2fe; color: #0369a1; }
+    .type-subtask { background: #f1f5f9; color: #475569; }
+    .type-bug { background: #fee2e2; color: #dc2626; }
+    .priority-low { color: #00875a; }
+    .priority-medium { color: #ffab00; }
+    .priority-high { color: #de350b; font-weight: 700; }
+
+    /* Forms */
+    .form-group {
+      margin-bottom: 16px;
+    }
+    .form-label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #344563;
+      margin-bottom: 5px;
+    }
+    .form-label .required {
+      color: #de350b;
+    }
+    .form-hint {
+      font-size: 12px;
+      color: #6b778c;
+      margin-top: 4px;
+    }
+    .form-control {
+      width: 100%;
+      padding: 7px 10px;
+      font-size: 13.5px;
+      color: #172b4d;
+      background: #fafbfc;
+      border: 1px solid #dfe1e6;
+      border-radius: 3px;
+      outline: none;
+      transition: background 0.1s, border-color 0.1s;
+    }
+    .form-control:focus {
+      background: #ffffff;
+      border-color: var(--jira-blue);
+      box-shadow: 0 0 0 1px var(--jira-blue);
+    }
+  </style>
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <!-- Top Global Navigation Bar -->
+  <header class="top-nav">
+    <div class="top-nav-left">
+      <a href="/projects" class="brand-logo" title="mymitraa.com" style="display: flex; align-items: center; gap: 4px; text-decoration: none; margin-right: 14px;">
+        <svg width="128" height="30" viewBox="0 0 160 43" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16.6267 5.9173C17.72 4.03071 17.0712 1.61834 15.1776 0.529112C13.2839 -0.560112 10.8625 0.0862819 9.76922 1.97287L0.531093 17.9141C-0.562209 19.8007 0.086605 22.2131 1.98026 23.3023C3.87391 24.3915 6.29532 23.7451 7.38862 21.8585L16.6267 5.9173Z" fill="url(#paint0_linear_logo)"/>
+          <path d="M27.5522 5.95017C28.6455 4.06358 27.9967 1.65121 26.103 0.561982C24.2093 -0.527242 21.7879 0.119152 20.6946 2.00574L11.4565 17.947C10.3632 19.8336 11.012 22.2459 12.9057 23.3352C14.7993 24.4244 17.2207 23.778 18.314 21.8914L27.5522 5.95017Z" fill="url(#paint1_linear_logo)"/>
+          <path d="M49.6577 5.95018C50.751 4.06359 50.1022 1.65121 48.2085 0.561982C46.3149 -0.527242 43.8935 0.119153 42.8001 2.00574L23.0141 36.1484C21.9208 38.035 22.5696 40.4474 24.4632 41.5366C26.3569 42.6258 28.7783 41.9794 29.8716 40.0928L49.6577 5.95018Z" fill="url(#paint2_linear_logo)"/>
+          <path d="M38.5059 5.95017C39.5992 4.06358 38.9504 1.65121 37.0568 0.561982C35.1631 -0.527242 32.7417 0.119153 31.6484 2.00574L27.0107 10.0085C25.9174 11.8951 26.5662 14.3075 28.4599 15.3967C30.3535 16.4859 32.7749 15.8395 33.8682 13.9529L38.5059 5.95017Z" fill="url(#paint3_linear_logo)"/>
+          <path d="M29.8668 19.824C29.8668 22.0024 28.0942 23.7684 25.9076 23.7684C23.721 23.7684 21.9484 22.0024 21.9484 19.824C21.9484 17.6455 23.721 15.8795 25.9076 15.8795C28.0942 15.8795 29.8668 17.6455 29.8668 19.824Z" fill="url(#paint4_linear_logo)"/>
+          <path d="M77.3706 28.545C75.4814 28.545 74.1171 28.101 73.2775 27.2131C72.4554 26.3074 72.0443 24.8424 72.0443 22.8179V13.3883L66.2983 27.3463H65.4324L58.4007 12.8556V27.3463H57.0889V9.76562H60.2899L66.6394 22.8446L72.0181 9.76562H75.4552V22.8179C75.4552 24.4872 75.5951 25.7125 75.875 26.4939C76.1549 27.2753 76.6534 27.737 77.3706 27.879V28.545Z" fill="#514ad7"/>
+          <path d="M83.2547 13.5444C82.6538 13.5444 82.1864 13.3345 81.8525 12.9146C81.5353 12.4947 81.3768 11.9794 81.3768 11.3687C81.3768 10.8725 81.502 10.4813 81.7523 10.195C82.0194 9.90876 82.3533 9.76562 82.7539 9.76562C83.3549 9.76562 83.8139 9.97556 84.1311 10.3954C84.4649 10.8153 84.6318 11.3306 84.6318 11.9413C84.6318 12.4375 84.4983 12.8287 84.2312 13.115C83.9808 13.4013 83.6553 13.5444 83.2547 13.5444ZM81.6272 18.8118C81.6272 17.8385 81.5103 17.1228 81.2766 16.6647C81.0429 16.1876 80.5755 15.9491 79.8744 15.9491H79.624V15.0903H82.6287C83.2297 15.0903 83.6887 15.2048 84.0059 15.4338C84.323 15.6628 84.5484 16.0445 84.6819 16.5789C84.8155 17.0941 84.8822 17.8385 84.8822 18.8118V28.545H81.6272V18.8118Z" fill="#514ad7"/>
+          <path d="M92.6904 11.046H90.8645C89.9045 11.046 89.1673 11.3116 88.653 11.8427C88.1558 12.3739 87.9072 13.2464 87.9072 14.4605H87.1357V12.0419C87.1357 10.5244 87.8644 9.76562 89.3216 9.76562H101.408V11.046H96.0334V28.545H92.6904V11.046Z" fill="#514ad7"/>
+          <path d="M117.686 28.545C116.743 28.545 115.885 28.246 115.113 27.648C114.341 27.0314 113.535 25.9757 112.694 24.4808L110.121 19.8H109.091V28.2647H105.72V13.4094C105.72 12.4564 105.6 11.7557 105.36 11.3072C105.12 10.8401 104.639 10.6065 103.919 10.6065H103.662V9.76562H110.764C112.548 9.76562 114.152 10.1207 115.576 10.8307C117 11.5408 117.712 12.9049 117.712 14.9229C117.712 17.2587 116.323 18.8096 113.543 19.5757L116.245 24.4808C117.257 26.3307 118.321 27.3584 119.436 27.564V28.2647C119.299 28.3394 119.05 28.4048 118.69 28.4609C118.33 28.5169 117.995 28.545 117.686 28.545ZM110.635 18.6788C111.596 18.6788 112.411 18.3705 113.08 17.7539C113.766 17.1185 114.109 16.1282 114.109 14.7828C114.109 13.4561 113.775 12.4751 113.106 11.8398C112.437 11.2044 111.656 10.8868 110.764 10.8868C110.267 10.8868 109.881 10.9242 109.606 10.9989L109.091 11.083V18.6788H110.635Z" fill="#514ad7"/>
+          <path d="M138.422 28.545C137.289 28.545 136.263 28.2999 135.346 27.8096C134.428 27.3006 133.681 26.3201 133.106 24.8683L132.485 23.2845H125.306L123.093 28.4318H121.69L129.651 9.76562H130.866L136.911 24.8683C137.595 26.6218 138.53 27.5645 139.718 27.6965V28.4036C139.394 28.4978 138.962 28.545 138.422 28.545ZM125.873 22.0118H131.972L129.004 14.6302L125.873 22.0118Z" fill="#514ad7"/>
+          <path d="M158.704 28.545C157.571 28.545 156.545 28.2999 155.628 27.8096C154.71 27.3006 153.963 26.3201 153.387 24.8683L152.767 23.2845H145.588L143.375 28.4318H141.971L149.933 9.76562H151.147L157.193 24.8683C157.877 26.6218 158.812 27.5645 160 27.6965V28.4036C159.676 28.4978 159.244 28.545 158.704 28.545ZM146.155 22.0118H152.254L149.285 14.6302L146.155 22.0118Z" fill="#514ad7"/>
+          <defs>
+            <linearGradient id="paint0_linear_logo" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#6c63ff"/>
+              <stop offset="1" stop-color="#514ad7"/>
+            </linearGradient>
+            <linearGradient id="paint1_linear_logo" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#6c63ff"/>
+              <stop offset="1" stop-color="#514ad7"/>
+            </linearGradient>
+            <linearGradient id="paint2_linear_logo" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#6c63ff"/>
+              <stop offset="1" stop-color="#514ad7"/>
+            </linearGradient>
+            <linearGradient id="paint3_linear_logo" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#6c63ff"/>
+              <stop offset="1" stop-color="#514ad7"/>
+            </linearGradient>
+            <linearGradient id="paint4_linear_logo" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#6c63ff"/>
+              <stop offset="1" stop-color="#514ad7"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <span style="font-weight: 800; font-size: 15px; background: linear-gradient(90deg, #6c63ff, #514ad7); -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: -0.02em;">.com</span>
+      </a>
+
+      <!-- Dashboards Dropdown -->
+      <div class="nav-item">
+        <span>Dashboards</span>
+        <span class="chevron">▾</span>
+        <div class="nav-dropdown">
+          <a href="/dashboard">Team Dashboard</a>
+          <a href="/my-work">My Work</a>
+          <div class="nav-dropdown-divider"></div>
+          <a href="/dashboard">Manage Dashboards</a>
+        </div>
+      </div>
+
+      <!-- Projects Dropdown -->
+      <div class="nav-item">
+        <span>Projects</span>
+        <span class="chevron">▾</span>
+        <div class="nav-dropdown">
+          {% if all_projects %}
+            {% for p in all_projects %}
+            <a href="/projects/{{ p.id }}/board">
+              <strong>{{ p.key }}</strong> - {{ p.name }}
+            </a>
+            {% endfor %}
+          {% else %}
+            <a href="/projects">Recent Projects</a>
+          {% endif %}
+          <div class="nav-dropdown-divider"></div>
+          <a href="/projects">View all projects</a>
+          {% if current_user and current_user.is_staff %}
+          <a href="/projects/new">+ Create project</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Issues Dropdown -->
+      <div class="nav-item">
+        <span>Issues</span>
+        <span class="chevron">▾</span>
+        <div class="nav-dropdown">
+          <a href="/search?q=">Search for issues</a>
+          <div class="nav-dropdown-divider"></div>
+          <a href="/my-work">My open issues</a>
+          <a href="/search?q=QA">Reported by me</a>
+        </div>
+      </div>
+
+      <!-- Boards Dropdown -->
+      <div class="nav-item">
+        <span>Boards</span>
+        <span class="chevron">▾</span>
+        <div class="nav-dropdown">
+          {% if all_projects %}
+            {% for p in all_projects %}
+            <a href="/projects/{{ p.id }}/board">{{ p.name }} Board</a>
+            {% endfor %}
+          {% else %}
+            <a href="/projects">View Boards</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Plans / Strategy Dropdown -->
+      <div class="nav-item">
+        <span>Plans</span>
+        <span class="chevron">▾</span>
+        <div class="nav-dropdown">
+          <a href="/plans">Strategy & Work Planning</a>
+          <a href="/plans">Quarterly Roadmap</a>
+          {% if project %}
+          <a href="/projects/{{ project.id }}/plans">{{ project.key }} Strategy</a>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Tests & Reports -->
+      <a href="/projects{% if project %}/{{ project.id }}/releases{% endif %}" class="nav-item" style="color: inherit;">
+        <span>Tests</span>
+      </a>
+
+      <div class="nav-item">
+        <span>Dataplane Reports</span>
+        <span class="chevron">▾</span>
+        <div class="nav-dropdown">
+          {% if project %}
+          <a href="/projects/{{ project.id }}/reports">{{ project.key }} Reports</a>
+          {% endif %}
+          <a href="/dashboard">Executive Rollup</a>
+        </div>
+      </div>
+
+      <!-- Primary Blue Create Button -->
+      {% if current_user %}
+      <button type="button" class="btn-jira-create" onclick="openGlobalCreateModal()">
+        Create
+      </button>
+      {% endif %}
+    </div>
+
+    <!-- Top Nav Right -->
+    <div class="top-nav-right">
+      <form method="GET" action="/search" class="top-search-form">
+        <span class="top-search-icon">🔍</span>
+        <input type="text" name="q" class="top-search-input" placeholder="Search" value="{{ search_query or '' }}">
+      </form>
+
+      <span class="icon-btn" title="Notifications">🔔</span>
+      <span class="icon-btn" title="Help">❓</span>
+      
+      {% if current_user and current_user.is_staff %}
+      <a href="/admin/users" class="icon-btn" title="Administration Settings">⚙️</a>
+      {% endif %}
+
+      {% if current_user %}
+      <div class="nav-item" style="padding: 2px 4px;">
+        <div class="avatar-pill">
+          <div class="avatar-circle">
+            {{ current_user.username[0]|upper }}
+          </div>
+          <span style="max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+            {{ current_user.display_name }}
+          </span>
+          <span class="chevron">▾</span>
+        </div>
+        <div class="nav-dropdown" style="right: 0; left: auto;">
+          <div style="padding: 6px 16px; font-weight: 600; font-size: 13px; color: #172b4d;">
+            {{ current_user.display_name }}
+            {% if current_user.is_staff %}<span style="font-size: 10px; background: #fee2e2; color: #de350b; padding: 1px 5px; border-radius: 3px; margin-left: 4px;">ADMIN</span>{% endif %}
+          </div>
+          <div style="padding: 0 16px 6px 16px; font-size: 11.5px; color: #6b778c;">
+            @{{ current_user.username }}
+          </div>
+          <div class="nav-dropdown-divider"></div>
+          <a href="/my-work">My Work</a>
+          <a href="/dashboard">Dashboard</a>
+          {% if current_user.is_staff %}
+          <a href="/admin/users">User Management</a>
+          {% endif %}
+          <div class="nav-dropdown-divider"></div>
+          <a href="/logout" style="color: #de350b;">Log out</a>
+        </div>
+      </div>
+      {% else %}
+      <a href="/login" class="btn-j btn-j-primary">Log In</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <!-- Shell Layout -->
+  <div class="app-shell">
+    {% if current_user and (project or issue) %}
+    <!-- Left Project Sidebar (Screenshot 1) -->
+    <aside class="sidebar" id="projectSidebar">
+      <div class="sidebar-content">
+        <!-- Project Header -->
+        <div class="sidebar-header">
+          <div class="project-avatar-hex">
+            🚀
+          </div>
+          <div class="project-header-text">
+            <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/board" class="project-title-link" title="{{ (project or issue).project_name or (project or issue).name }}">
+              {{ (project or issue).project_name or (project or issue).name }}
+            </a>
+            <div class="board-switcher">
+              <span>ARCHIVE_Seahawks_vMLC1x</span>
+              <span style="font-size: 9px;">▾</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sidebar Navigation Menu -->
+        <ul class="sidebar-menu">
+          <li class="sidebar-item {% if active_nav == 'backlog' %}active{% endif %}">
+            <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/backlog">
+              <span class="item-icon">📋</span>
+              <span>Backlog</span>
+            </a>
+          </li>
+          <li class="sidebar-item {% if active_nav == 'board' %}active{% endif %}">
+            <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/board">
+              <span class="item-icon">📊</span>
+              <span>Active sprints</span>
+            </a>
+          </li>
+          <li class="sidebar-item {% if active_nav == 'releases' %}active{% endif %}">
+            <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/releases">
+              <span class="item-icon">🚀</span>
+              <span>Releases</span>
+            </a>
+          </li>
+          <li class="sidebar-item {% if active_nav == 'reports' %}active{% endif %}">
+            <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/reports">
+              <span class="item-icon">📈</span>
+              <span>Reports</span>
+            </a>
+          </li>
+          <li class="sidebar-item {% if active_nav == 'issues' or issue %}active{% endif %}">
+            <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/list">
+              <span class="item-icon">📑</span>
+              <span>Issues</span>
+            </a>
+          </li>
+          <li class="sidebar-item {% if active_nav == 'components' %}active{% endif %}">
+            <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/components">
+              <span class="item-icon">🧩</span>
+              <span>Components</span>
+            </a>
+          </li>
+        </ul>
+
+        <!-- Project Shortcuts -->
+        <div class="sidebar-section-title">PROJECT SHORTCUTS</div>
+        <div class="sidebar-shortcut-hint">
+          Add a link to useful information for your whole team to see.
+        </div>
+        <a class="sidebar-add-shortcut" onclick="alert('Shortcut link added to project references.')">
+          + Add shortcut
+        </a>
+      </div>
+
+      <!-- Sidebar Footer -->
+      <div class="sidebar-footer">
+        <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/edit">
+          <span>⚙️</span>
+          <span>Project settings</span>
+        </a>
+        <button type="button" class="sidebar-collapse-btn" onclick="toggleSidebar()" title="Collapse sidebar">
+          ◀
+        </button>
+      </div>
+    </aside>
+    {% endif %}
+
+    <!-- Main Content Area -->
+    <main class="content-area">
+      {% if message %}
+      <div class="jira-alert jira-alert-success">
+        <span>✓ {{ message }}</span>
+        <button type="button" onclick="this.parentElement.remove()" style="background:none; border:none; cursor:pointer; color:#006644;">✕</button>
+      </div>
+      {% endif %}
+
+      {% if error %}
+      <div class="jira-alert jira-alert-error">
+        <span>⚠️ {{ error }}</span>
+        <button type="button" onclick="this.parentElement.remove()" style="background:none; border:none; cursor:pointer; color:#de350b;">✕</button>
+      </div>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+
+  <!-- Global "Create Issue" Modal Dialog (Jira Standard) -->
+  <div class="jira-modal-backdrop" id="globalCreateModal">
+    <div class="jira-modal-dialog">
+      <div class="jira-modal-header">
+        <h2 class="jira-modal-title">Create Issue</h2>
+        <button type="button" class="jira-modal-close" onclick="closeGlobalCreateModal()">✕</button>
+      </div>
+      <form method="POST" action="/issues/create-global">
+        <div class="jira-modal-body">
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+            <div class="form-group">
+              <label class="form-label">Project <span class="required">*</span></label>
+              <select name="project_id" class="form-control" required>
+                {% if all_projects %}
+                  {% for p in all_projects %}
+                  <option value="{{ p.id }}" {% if project and project.id == p.id %}selected{% elif issue and issue.project_id == p.id %}selected{% endif %}>
+                    {{ p.name }} ({{ p.key }})
+                  </option>
+                  {% endfor %}
+                {% endif %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Issue Type <span class="required">*</span></label>
+              <select name="type" class="form-control" required>
+                <option value="story">📗 Story</option>
+                <option value="task">📋 Task</option>
+                <option value="bug">🐞 Bug</option>
+                <option value="epic">⚡ Epic</option>
+                <option value="subtask">↳ Sub-task</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Summary <span class="required">*</span></label>
+            <input type="text" name="title" class="form-control" placeholder="What needs to be done?" required autofocus>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">Description</label>
+            <textarea name="description" class="form-control" rows="4" placeholder="Provide details, steps to reproduce, or specifications..."></textarea>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+            <div class="form-group">
+              <label class="form-label">Priority</label>
+              <select name="priority" class="form-control">
+                <option value="major" selected>⏫ Major</option>
+                <option value="critical">🛑 Critical</option>
+                <option value="blocker">⛔ Blocker</option>
+                <option value="high">⮝ High</option>
+                <option value="medium">⚌ Medium</option>
+                <option value="low">⮟ Low</option>
+                <option value="lowest">⏬ Lowest</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Assignee</label>
+              <select name="assignee_id" class="form-control">
+                <option value="">Unassigned</option>
+                {% if all_users %}
+                  {% for u in all_users %}
+                  <option value="{{ u.id }}" {% if current_user and current_user.id == u.id %}selected{% endif %}>
+                    {{ u.full_name or u.username }}
+                  </option>
+                  {% endfor %}
+                {% endif %}
+              </select>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
+            <div class="form-group">
+              <label class="form-label">Original Estimate</label>
+              <input type="text" name="estimate" class="form-control" placeholder="e.g. 3w 4d 12h or 16h">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Fix Version/s</label>
+              <input type="text" name="fix_version" class="form-control" placeholder="e.g. cMLC_4.6.0">
+            </div>
+            <div class="form-group">
+              <label class="form-label">Labels</label>
+              <input type="text" name="labels" class="form-control" placeholder="e.g. QA, Backend">
+            </div>
+          </div>
+        </div>
+
+        <div class="jira-modal-footer">
+          <span style="font-size: 12px; color: #6b778c;">Configure Fields</span>
+          <div class="jira-modal-footer-right">
+            <button type="button" class="btn-j btn-j-subtle" onclick="closeGlobalCreateModal()">Cancel</button>
+            <button type="submit" class="btn-j btn-j-primary">Create</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    function openGlobalCreateModal() {
+      document.getElementById('globalCreateModal').classList.add('active');
+    }
+    function closeGlobalCreateModal() {
+      document.getElementById('globalCreateModal').classList.remove('active');
+    }
+    function toggleSidebar() {
+      const sb = document.getElementById('projectSidebar');
+      if (sb) {
+        sb.classList.toggle('collapsed');
+      }
+    }
+    // Close modal on escape
+    window.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        closeGlobalCreateModal();
+        const logWorkModal = document.getElementById('logWorkModal');
+        if (logWorkModal) logWorkModal.classList.remove('active');
+      }
+    });
+  </script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>

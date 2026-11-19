@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.key }} - Reports - MiniJira{% endblock %}
+
+{% block content %}
+<div style="margin-bottom: 24px;">
+  <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">{{ project.name }} Reports & Metrics</h1>
+  <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">Sprint health, workload distribution, and logged hours breakdown.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-bottom: 24px;">
+  <div style="background: #ffffff; border: 1px solid #dfe1e6; border-radius: 4px; padding: 18px;">
+    <div style="font-size: 12px; font-weight: 700; color: #6b778c; text-transform: uppercase;">Total Scope</div>
+    <div style="font-size: 28px; font-weight: 700; color: #172b4d; margin-top: 4px;">{{ total_issues }}</div>
+    <div style="font-size: 12px; color: #6b778c; margin-top: 4px;">Issues across project backlog & sprints</div>
+  </div>
+
+  <div style="background: #ffffff; border: 1px solid #dfe1e6; border-radius: 4px; padding: 18px;">
+    <div style="font-size: 12px; font-weight: 700; color: #6b778c; text-transform: uppercase;">Total Time Logged</div>
+    <div style="font-size: 28px; font-weight: 700; color: #00875a; margin-top: 4px;">{{ total_hours }}h</div>
+    <div style="font-size: 12px; color: #6b778c; margin-top: 4px;">Aggregated across all team work logs</div>
+  </div>
+
+  <div style="background: #ffffff; border: 1px solid #dfe1e6; border-radius: 4px; padding: 18px;">
+    <div style="font-size: 12px; font-weight: 700; color: #6b778c; text-transform: uppercase;">Status Distribution</div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+      {% for st, count in status_counts.items() %}
+      <span class="jira-status-badge status-{{ st }}">{{ st.replace('_', ' ') }}: {{ count }}</span>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="jira-section">
+  <div class="jira-section-header" style="background: #fafbfc; padding: 12px 18px;">
+    <span style="font-size: 14px; font-weight: 700; color: #172b4d;">Issue Type Breakdown</span>
+  </div>
+  <div class="jira-section-body">
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px;">
+      {% for tp, count in type_counts.items() %}
+      <div style="padding: 12px; background: #fafbfc; border: 1px solid #ebecf0; border-radius: 3px;">
+        <div style="font-size: 13px; font-weight: 600; color: #42526e; text-transform: capitalize;">
+          {% if tp == 'story' %}📗 Story
+          {% elif tp == 'task' %}📋 Task
+          {% elif tp == 'bug' %}🐞 Bug
+          {% elif tp == 'epic' %}⚡ Epic
+          {% else %}↳ Sub-task
+          {% endif %}
+        </div>
+        <div style="font-size: 22px; font-weight: 700; color: #172b4d; margin-top: 4px;">{{ count }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,171 @@
+{% extends "base.html" %}
+
+{% block title %}{{ project.key }} - Issues List - MiniJira{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px; flex-wrap: wrap; gap: 12px;">
+  <div>
+    <div style="display: flex; align-items: center; gap: 10px;">
+      <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">{{ project.name }} Issues</h1>
+      <span class="jira-status-badge status-open" style="font-size: 12px;">{{ project.key }}</span>
+      {% if project.is_archived %}
+      <span class="jira-status-badge status-closed">Archived</span>
+      {% endif %}
+    </div>
+    {% if project.description %}
+    <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">{{ project.description }}</p>
+    {% endif %}
+  </div>
+
+  <div style="display: flex; gap: 8px; align-items: center;">
+    <!-- View Switcher -->
+    <div style="display: flex; border: 1px solid #dfe1e6; border-radius: 3px; overflow: hidden;">
+      <a href="/projects/{{ project.id }}/board{% if query_string %}?{{ query_string }}{% endif %}"
+         class="btn-j" style="background: #ffffff; color: #42526e; border: none; border-radius: 0;">Board</a>
+      <a href="/projects/{{ project.id }}/list{% if query_string %}?{{ query_string }}{% endif %}"
+         class="btn-j" style="background: #ebf2ff; color: #0052cc; font-weight: 600; border: none; border-radius: 0;">List</a>
+    </div>
+
+    {% if not project.is_archived %}
+    <button type="button" class="btn-j btn-j-primary" onclick="openGlobalCreateModal()">
+      + Create Issue
+    </button>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Filters Bar -->
+<div style="background: #f4f5f7; border: 1px solid #dfe1e6; border-radius: 3px; padding: 10px 14px; margin-bottom: 20px;">
+  <form method="GET" action="/projects/{{ project.id }}/list" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0;">
+    <!-- Title Search -->
+    <div style="flex: 1; min-width: 180px;">
+      <input type="text" name="q" value="{{ filters.q or '' }}" placeholder="Search issues..."
+             class="form-control" style="padding: 5px 8px; font-size: 13px;">
+    </div>
+
+    <!-- Type Filter -->
+    <div>
+      <select name="type" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Types</option>
+        <option value="story" {% if filters.type == 'story' %}selected{% endif %}>📗 Story</option>
+        <option value="task" {% if filters.type == 'task' %}selected{% endif %}>📋 Task</option>
+        <option value="bug" {% if filters.type == 'bug' %}selected{% endif %}>🐞 Bug</option>
+        <option value="epic" {% if filters.type == 'epic' %}selected{% endif %}>⚡ Epic</option>
+        <option value="subtask" {% if filters.type == 'subtask' %}selected{% endif %}>↳ Sub-task</option>
+      </select>
+    </div>
+
+    <!-- Assignee Filter -->
+    <div>
+      <select name="assignee_id" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Assignees</option>
+        <option value="unassigned" {% if filters.assignee_id == 'unassigned' %}selected{% endif %}>Unassigned</option>
+        {% for u in users %}
+        <option value="{{ u.id }}" {% if filters.assignee_id == (u.id|string) %}selected{% endif %}>{{ u.display_name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <!-- Status Filter -->
+    <div>
+      <select name="status" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Statuses</option>
+        <option value="open" {% if filters.status == 'open' %}selected{% endif %}>Open</option>
+        <option value="in_progress" {% if filters.status == 'in_progress' %}selected{% endif %}>In Progress</option>
+        <option value="review" {% if filters.status == 'review' %}selected{% endif %}>Review</option>
+        <option value="resolved" {% if filters.status == 'resolved' %}selected{% endif %}>Resolved</option>
+        <option value="closed" {% if filters.status == 'closed' %}selected{% endif %}>Closed</option>
+      </select>
+    </div>
+
+    <!-- Only this Epic Filter -->
+    <div>
+      <select name="epic_id" class="form-control" style="padding: 5px 8px; font-size: 13px;">
+        <option value="">All Epics</option>
+        {% for epic in epics %}
+        <option value="{{ epic.id }}" {% if filters.epic_id == (epic.id|string) %}selected{% endif %}>
+          {{ epic.key }} - {{ epic.title[:20] }}
+        </option>
+        {% endfor %}
+      </select>
+    </div>
+
+    <button type="submit" class="btn-j" style="font-weight: 600;">Filter</button>
+    {% if filters.q or filters.type or filters.assignee_id or filters.status or filters.epic_id %}
+    <a href="/projects/{{ project.id }}/list" class="btn-j btn-j-subtle" style="color: #6b778c;">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+<!-- Issues Table -->
+<div class="jira-section" style="padding: 0; overflow: hidden;">
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <thead>
+      <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
+        <th style="padding: 10px 14px; width: 110px;">Key</th>
+        <th style="padding: 10px 10px; width: 70px;">Type</th>
+        <th style="padding: 10px 12px;">Summary</th>
+        <th style="padding: 10px 12px; width: 110px;">Status</th>
+        <th style="padding: 10px 10px; width: 80px;">Priority</th>
+        <th style="padding: 10px 12px; width: 140px;">Assignee</th>
+        <th style="padding: 10px 12px; width: 100px;">Due Date</th>
+        <th style="padding: 10px 14px; width: 90px; text-align: right;">Logged</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for issue in issues %}
+      <tr style="border-bottom: 1px solid #f4f5f7;">
+        <td style="padding: 10px 14px;">
+          <a href="/issues/{{ issue.id }}" style="font-weight: 700; color: #0052cc; text-decoration: none;">
+            {{ issue.key }}
+          </a>
+        </td>
+        <td style="padding: 10px 10px;">
+          <span title="{{ issue.type }}">
+            {% if issue.type == 'story' %}📗 Story
+            {% elif issue.type == 'task' %}📋 Task
+            {% elif issue.type == 'bug' %}🐞 Bug
+            {% elif issue.type == 'epic' %}⚡ Epic
+            {% else %}↳ Sub
+            {% endif %}
+          </span>
+        </td>
+        <td style="padding: 10px 12px;">
+          <a href="/issues/{{ issue.id }}" style="color: #172b4d; text-decoration: none; font-weight: 500;">
+            {{ issue.title }}
+          </a>
+          {% if issue.parent_key %}
+          <div style="font-size: 11px; color: #6b778c; margin-top: 2px;">
+            ↳ <a href="/issues/{{ issue.parent_id }}" style="color: #6b778c;">{{ issue.parent_key }}</a>
+          </div>
+          {% endif %}
+        </td>
+        <td style="padding: 10px 12px;">
+          <span class="jira-status-badge status-{{ issue.status }}">{{ issue.status.replace('_', ' ') }}</span>
+        </td>
+        <td style="padding: 10px 10px;">
+          {% if issue.priority in ('major', 'critical', 'blocker') %}<span style="color: #de350b;">⏫ Major</span>
+          {% elif issue.priority == 'high' %}<span style="color: #de350b;">⮝ High</span>
+          {% elif issue.priority == 'medium' %}<span style="color: #ffab00;">⚌ Med</span>
+          {% else %}<span style="color: #00875a;">⮟ Low</span>
+          {% endif %}
+        </td>
+        <td style="padding: 10px 12px; color: #42526e;">
+          {{ issue.assignee_name or 'Unassigned' }}
+        </td>
+        <td style="padding: 10px 12px; color: #6b778c; font-size: 12px;">
+          {{ issue.due_date or '—' }}
+        </td>
+        <td style="padding: 10px 14px; text-align: right; font-weight: 600; color: #00875a;">
+          {{ issue.rolled_up_hours }}h
+        </td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="8" style="text-align: center; color: #6b778c; padding: 2rem;">No matching issues found.</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

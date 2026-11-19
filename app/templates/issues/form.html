@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}{% if issue %}Edit {{ issue.key }}{% else %}New Issue - {{ project.name }}{% endif %} - MiniJira{% endblock %}
+
+{% block content %}
+<div style="max-width: 760px; margin: 12px auto;">
+  <div style="margin-bottom: 12px;">
+    {% if issue %}
+    <a href="/issues/{{ issue.id }}" style="color: #6b778c; text-decoration: none; font-size: 13px;">← Back to {{ issue.key }}</a>
+    {% else %}
+    <a href="/projects/{{ project.id }}/board" style="color: #6b778c; text-decoration: none; font-size: 13px;">← Back to {{ project.name }}</a>
+    {% endif %}
+  </div>
+
+  <div style="background: #ffffff; border: 1px solid #dfe1e6; border-radius: 4px; padding: 24px; box-shadow: 0 1px 3px rgba(9,30,66,0.08);">
+    <h2 style="margin-top: 0; font-size: 20px; font-weight: 600; color: #172b4d;">
+      {% if issue %}Edit Issue: {{ issue.key }}{% else %}Create Issue in {{ project.name }} ({{ project.key }}){% endif %}
+    </h2>
+
+    {% if error %}
+    <div class="jira-alert jira-alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="{% if issue %}/issues/{{ issue.id }}/edit{% else %}/projects/{{ project.id }}/issues/new{% endif %}">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">
+            Issue Type <span class="required">*</span>
+          </label>
+          <select id="type" name="type" required class="form-control">
+            <option value="story" {% if (issue and issue.type == 'story') or selected_type == 'story' %}selected{% endif %}>📗 Story</option>
+            <option value="task" {% if (issue and issue.type == 'task') or selected_type == 'task' %}selected{% endif %}>📋 Task</option>
+            <option value="bug" {% if (issue and issue.type == 'bug') or selected_type == 'bug' %}selected{% endif %}>🐞 Bug</option>
+            <option value="epic" {% if (issue and issue.type == 'epic') or selected_type == 'epic' %}selected{% endif %}>⚡ Epic (top level)</option>
+            <option value="subtask" {% if (issue and issue.type == 'subtask') or selected_type == 'subtask' %}selected{% endif %}>↳ Sub-task (requires parent)</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">
+            Parent Issue
+          </label>
+          <select id="parent_id" name="parent_id" class="form-control">
+            <option value="">-- None (Allowed for Epic, Story, Task, Bug) --</option>
+            {% for candidate in parent_candidates %}
+              {% if not issue or candidate.id != issue.id %}
+              <option value="{{ candidate.id }}" {% if (issue and issue.parent_id == candidate.id) or (selected_parent_id and selected_parent_id == candidate.id) %}selected{% endif %}>
+                [{{ candidate.key }}] ({{ candidate.type | upper }}) {{ candidate.title }}
+              </option>
+              {% endif %}
+            {% endfor %}
+          </select>
+          <small class="form-hint">
+            Epics: no parent. Stories/Tasks/Bugs: optional Epic parent. Subtasks: required parent.
+          </small>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">
+          Summary / Title <span class="required">*</span>
+        </label>
+        <input type="text" id="title" name="title" value="{{ (issue.title if issue else title) or '' }}" required
+               placeholder="Short summary of the issue" class="form-control" autofocus>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Description</label>
+        <textarea id="description" name="description" rows="5"
+                  placeholder="Detailed requirements, acceptance criteria, or defect steps..."
+                  class="form-control">{{ (issue.description if issue else description) or '' }}</textarea>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Status</label>
+          <select id="status" name="status" class="form-control">
+            <option value="open" {% if (issue and issue.status in ('open', 'todo')) or (not issue and status in ('open', 'todo')) %}selected{% endif %}>Open</option>
+            <option value="in_progress" {% if (issue and issue.status == 'in_progress') or status == 'in_progress' %}selected{% endif %}>In Progress</option>
+            <option value="review" {% if (issue and issue.status == 'review') or status == 'review' %}selected{% endif %}>Review</option>
+            <option value="resolved" {% if (issue and issue.status in ('resolved', 'done')) or status in ('resolved', 'done') %}selected{% endif %}>Resolved</option>
+            <option value="closed" {% if (issue and issue.status == 'closed') or status == 'closed' %}selected{% endif %}>Closed</option>
+          </select>
+        </div>
+
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Priority</label>
+          <select id="priority" name="priority" class="form-control">
+            <option value="major" {% if (issue and issue.priority == 'major') or priority == 'major' %}selected{% endif %}>⏫ Major</option>
+            <option value="critical" {% if (issue and issue.priority == 'critical') or priority == 'critical' %}selected{% endif %}>🛑 Critical</option>
+            <option value="blocker" {% if (issue and issue.priority == 'blocker') or priority == 'blocker' %}selected{% endif %}>⛔ Blocker</option>
+            <option value="high" {% if (issue and issue.priority == 'high') or priority == 'high' %}selected{% endif %}>⮝ High</option>
+            <option value="medium" {% if (issue and issue.priority == 'medium') or (not issue and not priority) or priority == 'medium' %}selected{% endif %}>⚌ Medium</option>
+            <option value="low" {% if (issue and issue.priority == 'low') or priority == 'low' %}selected{% endif %}>⮟ Low</option>
+            <option value="lowest" {% if (issue and issue.priority == 'lowest') or priority == 'lowest' %}selected{% endif %}>⏬ Lowest</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Assignee</label>
+          <select id="assignee_id" name="assignee_id" class="form-control">
+            <option value="">-- Unassigned --</option>
+            {% for u in users %}
+            <option value="{{ u.id }}" {% if (issue and issue.assignee_id == u.id) or (assignee_id and assignee_id == (u.id|string)) %}selected{% endif %}>
+              {{ u.display_name }} ({{ u.username }})
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Due Date</label>
+          <input type="date" id="due_date" name="due_date" value="{{ (issue.due_date if issue else due_date) or '' }}" class="form-control">
+        </div>
+      </div>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 24px;">
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Original Estimate (hours)</label>
+          <input type="number" step="0.25" min="0" id="estimate_hours" name="estimate_hours"
+                 value="{{ (issue.estimate_hours if issue else estimate_hours) or '' }}"
+                 placeholder="e.g. 16.0" class="form-control">
+        </div>
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Fix Version/s</label>
+          <input type="text" name="fix_version" value="{{ (issue.fix_version if issue else fix_version) or '' }}" placeholder="e.g. cMLC_4.6.0" class="form-control">
+        </div>
+        <div class="form-group" style="margin: 0;">
+          <label class="form-label">Labels</label>
+          <input type="text" name="labels" value="{{ (issue.labels if issue else labels) or '' }}" placeholder="e.g. QA, Backend" class="form-control">
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 10px; justify-content: flex-end;">
+        {% if issue %}
+        <a href="/issues/{{ issue.id }}" class="btn-j btn-j-subtle">Cancel</a>
+        {% else %}
+        <a href="/projects/{{ project.id }}/board" class="btn-j btn-j-subtle">Cancel</a>
+        {% endif %}
+        <button type="submit" class="btn-j btn-j-primary">
+          {% if issue %}Save Changes{% else %}Create Issue{% endif %}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
