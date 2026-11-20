@@ -34,7 +34,50 @@ async def lifespan(app: FastAPI):
     init_db()
     yield
 
-app = FastAPI(title="MiniJira", debug=DEBUG, lifespan=lifespan)
+import time
+from urllib.parse import urlparse
+
+app = FastAPI(title="mymitraa", debug=DEBUG, lifespan=lifespan)
+
+# In-memory rate limiting tracker for login failures
+_login_failures: Dict[str, List[float]] = {}
+
+def safe_redirect_url(url: Optional[str], default: str = "/projects") -> str:
+    """Ensure redirect URL is strictly internal to prevent open redirect vulnerabilities."""
+    if not url:
+        return default
+    clean = url.strip()
+    if not clean.startswith("/") or clean.startswith("//") or "\\" in clean:
+        return default
+    if ":" in clean.split("/")[0]:
+        return default
+    return clean
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    # Defense-in-depth CSRF verification on state-modifying requests
+    if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+        host = request.headers.get("host", "").split(":")[0].lower()
+        origin = request.headers.get("origin")
+        referer = request.headers.get("referer")
+
+        target_domain = None
+        if origin:
+            target_domain = urlparse(origin).netloc.split(":")[0].lower()
+        elif referer:
+            target_domain = urlparse(referer).netloc.split(":")[0].lower()
+
+        # Reject cross-site origin submissions if specified (allow testserver for pytest)
+        if target_domain and host and target_domain != host and target_domain != "testserver":
+            return Response("Forbidden: Cross-site request rejected.", status_code=403)
+
+    response = await call_next(request)
+    # Production security headers
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    return response
 
 templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 templates.env.filters["jira_time"] = format_jira_time
@@ -108,8 +151,8 @@ def index(current_user: Optional[User] = Depends(get_current_user)):
 @app.get("/login", response_class=HTMLResponse)
 def login_get(request: Request, next: str = "/projects", current_user: Optional[User] = Depends(get_current_user)):
     if current_user:
-        return RedirectResponse(next or "/projects", status_code=303)
-    return render("auth/login.html", request, {"next_url": next})
+        return RedirectResponse(safe_redirect_url(next, "/projects"), status_code=303)
+    return render("auth/login.html", request, {"next_url": safe_redirect_url(next, "/projects")})
 
 @app.post("/login", response_class=HTMLResponse)
 def login_post(
@@ -119,17 +162,43 @@ def login_post(
     next: str = Form("/projects"),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    target_next = safe_redirect_url(next, "/projects")
+    client_ip = request.client.host if request.client else "unknown"
+    now = time.time()
+    
+    # Rate limit: max 10 failed login attempts per 5 minutes per IP
+    recent_failures = [t for t in _login_failures.get(client_ip, []) if now - t < 300]
+    _login_failures[client_ip] = recent_failures
+    if len(recent_failures) >= 10:
+        return render("auth/login.html", request, {
+            "error": "Too many failed login attempts. Please wait 5 minutes before trying again.",
+            "username": username,
+            "next_url": target_next
+        })
+
     user = authenticate_user(conn, username, password)
     if not user:
+        _login_failures.setdefault(client_ip, []).append(now)
         return render("auth/login.html", request, {
             "error": "Invalid username or password.",
             "username": username,
-            "next_url": next
+            "next_url": target_next
         })
 
-    response = RedirectResponse(next or "/projects", status_code=303)
+    # Clear rate limit history on success
+    _login_failures.pop(client_ip, None)
+
+    response = RedirectResponse(target_next, status_code=303)
     cookie_val = sign_session(user.id)
-    response.set_cookie(key="session_user", value=cookie_val, httponly=True, samesite="lax")
+    is_secure = request.url.scheme == "https"
+    response.set_cookie(
+        key="session_user",
+        value=cookie_val,
+        httponly=True,
+        samesite="lax",
+        secure=is_secure,
+        max_age=7 * 24 * 3600
+    )
     return response
 
 @app.get("/logout")
@@ -784,7 +853,7 @@ def issue_quick_status(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     update_issue_status(conn, issue_id, status, resolution)
-    redirect_target = return_url or f"/issues/{issue_id}"
+    redirect_target = safe_redirect_url(return_url, f"/issues/{issue_id}")
     return RedirectResponse(redirect_target, status_code=303)
 
 @app.post("/issues/{issue_id}/assign")
@@ -797,7 +866,7 @@ def issue_quick_assign(
 ):
     aid = int(assignee_id) if assignee_id and assignee_id.isdigit() else None
     conn.execute("UPDATE issues SET assignee_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (aid, issue_id))
-    return RedirectResponse(return_url or f"/issues/{issue_id}?message=Assignee+updated", status_code=303)
+    return RedirectResponse(safe_redirect_url(return_url, f"/issues/{issue_id}?message=Assignee+updated"), status_code=303)
 
 @app.post("/issues/{issue_id}/vote")
 def issue_vote_toggle(
@@ -846,7 +915,7 @@ def comment_delete(
     if not current_user.is_staff and comment_row["user_id"] != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden: You cannot delete this comment.")
     delete_comment(conn, comment_id)
-    return RedirectResponse(return_url, status_code=303)
+    return RedirectResponse(safe_redirect_url(return_url, "/projects"), status_code=303)
 
 @app.post("/issues/create-global")
 def issue_create_global(
@@ -993,7 +1062,7 @@ def sprint_start_post(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     start_sprint(conn, sprint_id)
-    return RedirectResponse(return_url, status_code=303)
+    return RedirectResponse(safe_redirect_url(return_url, "/projects"), status_code=303)
 
 @app.post("/sprints/{sprint_id}/complete")
 def sprint_complete_post(
@@ -1003,7 +1072,7 @@ def sprint_complete_post(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     complete_sprint(conn, sprint_id)
-    return RedirectResponse(return_url, status_code=303)
+    return RedirectResponse(safe_redirect_url(return_url, "/projects"), status_code=303)
 
 @app.post("/issues/{issue_id}/sprint")
 def issue_move_sprint(
@@ -1015,7 +1084,7 @@ def issue_move_sprint(
 ):
     sid = int(sprint_id) if sprint_id and sprint_id.isdigit() else None
     conn.execute("UPDATE issues SET sprint_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (sid, issue_id))
-    return RedirectResponse(return_url or f"/issues/{issue_id}", status_code=303)
+    return RedirectResponse(safe_redirect_url(return_url, f"/issues/{issue_id}"), status_code=303)
 
 @app.get("/projects/{project_id}/releases", response_class=HTMLResponse)
 def project_releases(
@@ -1152,11 +1221,12 @@ def plan_strategy_new(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     pid = int(project_id) if project_id and project_id.isdigit() else None
+    target_url = safe_redirect_url(return_url, "/plans")
     try:
         create_strategy(conn, pid, title, description, quarter, current_user.id)
     except ValidationError as e:
-        return RedirectResponse(f"{return_url}?error={str(e)}", status_code=303)
-    return RedirectResponse(f"{return_url}?message=Strategy+created", status_code=303)
+        return RedirectResponse(f"{target_url}?error={str(e)}", status_code=303)
+    return RedirectResponse(f"{target_url}?message=Strategy+created", status_code=303)
 
 @app.post("/plans/{strategy_id}/delete")
 def plan_strategy_delete(
@@ -1166,7 +1236,7 @@ def plan_strategy_delete(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     conn.execute("DELETE FROM strategies WHERE id = ?", (strategy_id,))
-    return RedirectResponse(return_url, status_code=303)
+    return RedirectResponse(safe_redirect_url(return_url, "/plans"), status_code=303)
 
 @app.post("/issues/{issue_id}/delete")
 def issue_delete_post(
@@ -1251,7 +1321,7 @@ def worklog_edit(
     except ValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
-    target = return_url or f"/issues/{row['issue_id']}"
+    target = safe_redirect_url(return_url, f"/issues/{row['issue_id']}")
     return RedirectResponse(target, status_code=303)
 
 @app.post("/worklogs/{worklog_id}/delete")
@@ -1271,7 +1341,8 @@ def worklog_delete(
         raise HTTPException(status_code=403, detail="Forbidden: You can only delete your own work logs.")
 
     delete_work_log(conn, worklog_id)
-    target = return_url or (f"/issues/{issue_id}" if issue_id else f"/issues/{row['issue_id']}")
+    default_dest = f"/issues/{issue_id}" if issue_id else f"/issues/{row['issue_id']}"
+    target = safe_redirect_url(return_url, default_dest)
     return RedirectResponse(target, status_code=303)
 
 

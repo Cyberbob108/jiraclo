@@ -273,12 +273,18 @@ def create_work_log(
     clean_hours = WorkLog.validate_hours(hours)
     if not date:
         raise ValidationError("Work log date is required.")
+    clean_date = date.strip()[:10]
+    try:
+        from datetime import date as dt_date
+        dt_date.fromisoformat(clean_date)
+    except (ValueError, TypeError):
+        raise ValidationError("Invalid date format. Expected YYYY-MM-DD.")
 
     cursor = conn.cursor()
     cursor.execute("""
         INSERT INTO work_logs (issue_id, user_id, date, hours, note)
         VALUES (?, ?, ?, ?, ?)
-    """, (issue_id, user_id, date, clean_hours, note.strip()))
+    """, (issue_id, user_id, clean_date, clean_hours, note.strip()))
     log_id = cursor.lastrowid
     row = conn.execute("SELECT * FROM work_logs WHERE id = ?", (log_id,)).fetchone()
     return WorkLog(
@@ -335,9 +341,15 @@ def update_work_log(
     clean_hours = WorkLog.validate_hours(hours)
     if not date:
         raise ValidationError("Work log date is required.")
+    clean_date = date.strip()[:10]
+    try:
+        from datetime import date as dt_date
+        dt_date.fromisoformat(clean_date)
+    except (ValueError, TypeError):
+        raise ValidationError("Invalid date format. Expected YYYY-MM-DD.")
     conn.execute("""
         UPDATE work_logs SET date = ?, hours = ?, note = ? WHERE id = ?
-    """, (date, clean_hours, note.strip(), work_log_id))
+    """, (clean_date, clean_hours, note.strip(), work_log_id))
 
 def delete_work_log(conn: sqlite3.Connection, work_log_id: int) -> None:
     conn.execute("DELETE FROM work_logs WHERE id = ?", (work_log_id,))

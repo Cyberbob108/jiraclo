@@ -128,3 +128,48 @@ def test_status_workflow_transitions(db_conn):
     r2 = db_conn.execute("SELECT status, resolution FROM issues WHERE id = ?", (issue.id,)).fetchone()
     assert r2["status"] == "resolved"
     assert r2["resolution"] == "Resolved"
+
+def test_safe_redirect_url_prevents_open_redirect():
+    from app.main import safe_redirect_url
+    assert safe_redirect_url("/projects", "/default") == "/projects"
+    assert safe_redirect_url("/issues/1?tab=worklog", "/default") == "/issues/1?tab=worklog"
+    # Malicious inputs
+    assert safe_redirect_url("https://evil.com", "/default") == "/default"
+    assert safe_redirect_url("//evil.com", "/default") == "/default"
+    assert safe_redirect_url("javascript:alert(1)", "/default") == "/default"
+    assert safe_redirect_url(None, "/default") == "/default"
+    assert safe_redirect_url("", "/default") == "/default"
+
+def test_session_signing_expiration_and_tampering():
+    from app.auth import sign_session, verify_session
+    token = sign_session(42, max_age=3600)
+    assert verify_session(token) == 42
+
+    # Expired token
+    expired_token = sign_session(42, max_age=-10)
+    assert verify_session(expired_token) is None
+
+    # Tampered token
+    tampered = token[:-4] + "abcd"
+    assert verify_session(tampered) is None
+
+    # Empty / garbage token
+    assert verify_session("") is None
+    assert verify_session("invalid:data") is None
+
+def test_work_log_date_validation(db_conn):
+    from app.services import create_work_log
+    p = create_project(db_conn, "PRJ", "Project")
+    issue = create_issue(db_conn, p.id, "task", "Task")
+
+    # Valid date
+    log = create_work_log(db_conn, issue.id, 1, "2026-11-20", 2.0, "Valid date")
+    assert log.date == "2026-11-20"
+
+    # Invalid dates
+    with pytest.raises(ValidationError):
+        create_work_log(db_conn, issue.id, 1, "not-a-date", 2.0)
+
+    with pytest.raises(ValidationError):
+        create_work_log(db_conn, issue.id, 1, "2026-99-99", 2.0)
+

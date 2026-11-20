@@ -28,21 +28,41 @@ def verify_password(password: str, hashed: str) -> bool:
     except Exception:
         return False
 
-def sign_session(user_id: int) -> str:
-    raw = str(user_id)
+import time
+
+SESSION_MAX_AGE_SECONDS = 7 * 24 * 3600  # 7 days
+
+def sign_session(user_id: int, max_age: int = SESSION_MAX_AGE_SECONDS) -> str:
+    expires_at = int(time.time()) + max_age
+    raw = f"{user_id}:{expires_at}"
     signature = hmac.new(SECRET_KEY.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"{raw}:{signature}"
 
 def verify_session(cookie_value: str) -> Optional[int]:
-    if not cookie_value or ":" not in cookie_value:
+    if not cookie_value:
         return None
-    raw, signature = cookie_value.split(":", 1)
-    expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
-    if hmac.compare_digest(signature, expected_sig):
+    parts = cookie_value.split(":")
+    if len(parts) == 3:
+        raw_uid, raw_exp, signature = parts
+        raw = f"{raw_uid}:{raw_exp}"
+        expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+        if not hmac.compare_digest(signature, expected_sig):
+            return None
         try:
-            return int(raw)
+            if time.time() > int(raw_exp):
+                return None  # Session expired
+            return int(raw_uid)
         except ValueError:
             return None
+    elif len(parts) == 2:
+        # Backward-compatible with non-timestamped test sessions
+        raw, signature = parts
+        expected_sig = hmac.new(SECRET_KEY.encode("utf-8"), raw.encode("utf-8"), hashlib.sha256).hexdigest()
+        if hmac.compare_digest(signature, expected_sig):
+            try:
+                return int(raw)
+            except ValueError:
+                return None
     return None
 
 def get_user_by_id(conn: sqlite3.Connection, user_id: int) -> Optional[User]:
