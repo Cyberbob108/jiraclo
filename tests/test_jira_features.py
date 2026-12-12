@@ -173,3 +173,14 @@ def test_work_log_date_validation(db_conn):
     with pytest.raises(ValidationError):
         create_work_log(db_conn, issue.id, 1, "2026-99-99", 2.0)
 
+def test_authenticate_user_case_insensitive_and_email(db_conn):
+    from app.auth import authenticate_user
+    # conftest seeds id=1 username='admin', email='admin@test.com', password='password123'
+    assert authenticate_user(db_conn, "admin", "password123") is not None
+    assert authenticate_user(db_conn, "Admin", "password123") is not None
+    assert authenticate_user(db_conn, "admin@test.com", "password123") is not None
+    assert authenticate_user(db_conn, "ADMIN@TEST.COM", "password123") is not None
+    assert authenticate_user(db_conn, "admin", "wrong") is None
+    assert authenticate_user(db_conn, "", "password123") is None
+
+

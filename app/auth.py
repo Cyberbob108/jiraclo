@@ -80,7 +80,13 @@ def get_user_by_id(conn: sqlite3.Connection, user_id: int) -> Optional[User]:
     )
 
 def authenticate_user(conn: sqlite3.Connection, username: str, password: str) -> Optional[User]:
-    row = conn.execute("SELECT * FROM users WHERE username = ?", (username.strip(),)).fetchone()
+    identifier = username.strip()
+    if not identifier:
+        return None
+    row = conn.execute(
+        "SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR (email != '' AND LOWER(email) = LOWER(?))",
+        (identifier, identifier)
+    ).fetchone()
     if not row:
         return None
     if verify_password(password, row["password_hash"]):
