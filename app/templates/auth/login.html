@@ -1,167 +1,443 @@
 {% extends "base.html" %}
 
-{% block title %}Team Management - MyMiTRAA{% endblock %}
+{% block title %}Team Management - MiTRAA{% endblock %}
 
-{% block content %}
+{% block page_shell %}
 <style>
-  .login-stage {
-    min-height: calc(100vh - 110px);
+  body {
+    margin: 0;
+    background-color: #060718;
+    color: #f8fafc;
+  }
+
+  .auth-canvas {
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 1.5rem 1rem;
-    background:
-      radial-gradient(circle at 18% 20%, rgba(108, 99, 255, 0.10), transparent 42%),
-      radial-gradient(circle at 82% 78%, rgba(81, 74, 215, 0.09), transparent 44%);
+    padding: 40px 28px;
+    background-color: #060718;
+    background-image:
+      radial-gradient(circle at 12% 28%, rgba(108, 99, 255, 0.20) 0%, transparent 42%),
+      radial-gradient(circle at 86% 74%, rgba(56, 189, 248, 0.14) 0%, transparent 45%),
+      linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+    background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
   }
-  .login-card {
+
+  .auth-grid {
     width: 100%;
-    max-width: 420px;
-    background: #ffffff;
-    border: 1px solid #e4e1fa;
-    border-radius: 14px;
-    padding: 2.25rem 2rem;
-    box-shadow: 0 18px 42px -12px rgba(81, 74, 215, 0.16), 0 4px 12px rgba(26, 26, 46, 0.04);
-    animation: loginEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    max-width: 1120px;
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 48px;
+    align-items: center;
+    position: relative;
+    z-index: 2;
   }
-  @keyframes loginEnter {
-    from { opacity: 0; transform: translateY(10px) scale(0.985); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+
+  /* Left Showcase Column */
+  .brand-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 42px;
+    text-decoration: none;
   }
-  .login-input {
-    width: 100%;
-    padding: 0.65rem 0.85rem;
-    border: 1.5px solid #e0ddf7;
-    border-radius: 8px;
-    font-size: 14px;
-    color: #1a1a2e;
-    background: #fcfcff;
-    outline: none;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
-  }
-  .login-input:focus {
-    background: #ffffff;
-    border-color: #514ad7;
-    box-shadow: 0 0 0 3.5px rgba(81, 74, 215, 0.13);
-  }
-  .login-submit-btn {
-    width: 100%;
-    padding: 0.75rem 1rem;
-    background: linear-gradient(135deg, #6c63ff, #514ad7);
+  .brand-wordmark {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
     color: #ffffff;
-    font-weight: 600;
-    font-size: 14.5px;
-    border: none;
-    border-radius: 8px;
+  }
+  .brand-wordmark span {
+    background: linear-gradient(90deg, #9d8cff, #7c6eff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero-eyebrow {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: #8b83ff;
+    margin-bottom: 14px;
+  }
+
+  .hero-headline {
+    margin: 0 0 18px 0;
+    font-size: clamp(44px, 5.5vw, 66px);
+    font-weight: 800;
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+    color: #ffffff;
+  }
+  .hero-headline .deliver-grad {
+    display: block;
+    background: linear-gradient(90deg, #8b5cf6 0%, #6366f1 48%, #38bdf8 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero-sub {
+    max-width: 440px;
+    font-size: 15px;
+    line-height: 1.65;
+    color: #94a3b8;
+    margin: 0 0 28px 0;
+  }
+
+  .hero-prompt {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 13px;
+    color: #cbd5e1;
+    margin-bottom: 26px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .hero-prompt .prompt-arrow { color: #8b83ff; font-weight: 700; }
+  .hero-prompt .cursor-blink {
+    display: inline-block;
+    width: 8px;
+    height: 2px;
+    background: #8b83ff;
+    margin-left: 2px;
+    transform: translateY(4px);
+    animation: cursorPulse 1.1s steps(2, start) infinite;
+  }
+  @keyframes cursorPulse {
+    to { opacity: 0; }
+  }
+
+  /* MAHIBOT Mascot Stage */
+  .mahibot-stage {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+    margin-top: 8px;
+  }
+  .mahibot-avatar-wrap {
+    position: relative;
     cursor: pointer;
-    box-shadow: 0 6px 18px rgba(81, 74, 215, 0.32);
-    transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+    user-select: none;
+    flex-shrink: 0;
   }
-  .login-submit-btn:hover {
+  .mahibot-glow {
+    position: absolute;
+    inset: 14px 8px 6px 8px;
+    background: radial-gradient(circle, rgba(108, 99, 255, 0.45), transparent 72%);
+    filter: blur(12px);
+    z-index: 0;
+  }
+  .mahibot-img {
+    position: relative;
+    z-index: 1;
+    width: 108px;
+    height: auto;
+    display: block;
+    filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.45));
+    animation: mahiFloat 3.6s ease-in-out infinite;
+    transition: transform 0.2s ease;
+  }
+  .mahibot-avatar-wrap:hover .mahibot-img {
+    transform: scale(1.06) rotate(-2deg);
+  }
+  @keyframes mahiFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-7px); }
+  }
+
+  .mahibot-bubble {
+    position: relative;
+    background: rgba(19, 22, 43, 0.88);
+    border: 1px solid rgba(139, 131, 255, 0.25);
+    border-radius: 14px;
+    padding: 12px 16px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: #e2e8f0;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    max-width: 245px;
+    margin-bottom: 14px;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+  }
+  .mahibot-bubble:hover {
+    border-color: rgba(139, 131, 255, 0.5);
     transform: translateY(-1px);
-    box-shadow: 0 9px 22px rgba(81, 74, 215, 0.4);
   }
-  .login-submit-btn:active {
+  .mahibot-bubble::before {
+    content: "";
+    position: absolute;
+    left: -7px;
+    bottom: 16px;
+    width: 12px;
+    height: 12px;
+    background: rgba(19, 22, 43, 0.92);
+    border-left: 1px solid rgba(139, 131, 255, 0.25);
+    border-bottom: 1px solid rgba(139, 131, 255, 0.25);
+    transform: rotate(45deg);
+  }
+
+  /* Right Asymmetric Login Card */
+  .auth-card {
+    background: linear-gradient(160deg, rgba(20, 22, 46, 0.92), rgba(11, 13, 30, 0.94));
+    border: 1px solid rgba(139, 131, 255, 0.22);
+    border-radius: 22px 72px 22px 72px;
+    padding: 46px 40px 38px 40px;
+    box-shadow: 0 28px 64px -12px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    animation: cardEnter 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes cardEnter {
+    from { opacity: 0; transform: translateY(14px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-kicker {
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    color: #8b83ff;
+    margin-bottom: 10px;
+  }
+  .card-title {
+    margin: 0 0 6px 0;
+    font-size: 30px;
+    font-weight: 800;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+  }
+  .card-desc {
+    margin: 0 0 26px 0;
+    font-size: 13.5px;
+    color: #94a3b8;
+    line-height: 1.5;
+  }
+
+  .auth-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #cbd5e1;
+    margin-bottom: 8px;
+  }
+  .auth-input {
+    width: 100%;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.20);
+    background: rgba(8, 10, 26, 0.85);
+    color: #f8fafc;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  }
+  .auth-input::placeholder {
+    color: #64748b;
+  }
+  .auth-input:focus {
+    border-color: #7c6eff;
+    background: rgba(11, 14, 34, 0.98);
+    box-shadow: 0 0 0 3px rgba(124, 110, 255, 0.18);
+  }
+
+  .show-btn {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    padding: 4px 6px;
+    transition: color 0.15s ease;
+  }
+  .show-btn:hover { color: #c4b5fd; }
+
+  .signin-btn {
+    width: 100%;
+    margin-top: 6px;
+    padding: 13px 18px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(90deg, #7c3aed 0%, #6366f1 55%, #3b82f6 100%);
+    color: #ffffff;
+    font-size: 14.5px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(99, 102, 241, 0.35);
+    transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+  }
+  .signin-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 12px 28px rgba(99, 102, 241, 0.48);
+    filter: brightness(1.06);
+  }
+  .signin-btn:active {
     transform: translateY(0);
+  }
+
+  .auth-error {
+    background: rgba(220, 38, 38, 0.14);
+    border: 1px solid rgba(248, 113, 113, 0.35);
+    color: #fecaca;
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 18px;
+  }
+
+  .card-footer {
+    text-align: center;
+    font-size: 11.5px;
+    color: #64748b;
+    margin-top: 26px;
+  }
+
+  @media (max-width: 900px) {
+    .auth-grid {
+      grid-template-columns: 1fr;
+      gap: 32px;
+      max-width: 480px;
+    }
+    .brand-row { margin-bottom: 24px; }
+    .auth-card { border-radius: 20px 44px 20px 44px; padding: 34px 26px; }
   }
 </style>
 
-<div class="login-stage">
-  <div class="login-card">
-    <div style="text-align: center; margin-bottom: 1.75rem;">
-      <div style="display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px;">
-        <svg width="150" height="36" viewBox="0 0 160 43" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M16.6267 5.9173C17.72 4.03071 17.0712 1.61834 15.1776 0.529112C13.2839 -0.560112 10.8625 0.0862819 9.76922 1.97287L0.531093 17.9141C-0.562209 19.8007 0.086605 22.2131 1.98026 23.3023C3.87391 24.3915 6.29532 23.7451 7.38862 21.8585L16.6267 5.9173Z" fill="url(#paint0_linear_login)"/>
-          <path d="M27.5522 5.95017C28.6455 4.06358 27.9967 1.65121 26.103 0.561982C24.2093 -0.527242 21.7879 0.119152 20.6946 2.00574L11.4565 17.947C10.3632 19.8336 11.012 22.2459 12.9057 23.3352C14.7993 24.4244 17.2207 23.778 18.314 21.8914L27.5522 5.95017Z" fill="url(#paint1_linear_login)"/>
-          <path d="M49.6577 5.95018C50.751 4.06359 50.1022 1.65121 48.2085 0.561982C46.3149 -0.527242 43.8935 0.119153 42.8001 2.00574L23.0141 36.1484C21.9208 38.035 22.5696 40.4474 24.4632 41.5366C26.3569 42.6258 28.7783 41.9794 29.8716 40.0928L49.6577 5.95018Z" fill="url(#paint2_linear_login)"/>
-          <path d="M38.5059 5.95017C39.5992 4.06358 38.9504 1.65121 37.0568 0.561982C35.1631 -0.527242 32.7417 0.119153 31.6484 2.00574L27.0107 10.0085C25.9174 11.8951 26.5662 14.3075 28.4599 15.3967C30.3535 16.4859 32.7749 15.8395 33.8682 13.9529L38.5059 5.95017Z" fill="url(#paint3_linear_login)"/>
-          <path d="M29.8668 19.824C29.8668 22.0024 28.0942 23.7684 25.9076 23.7684C23.721 23.7684 21.9484 22.0024 21.9484 19.824C21.9484 17.6455 23.721 15.8795 25.9076 15.8795C28.0942 15.8795 29.8668 17.6455 29.8668 19.824Z" fill="url(#paint4_linear_login)"/>
-          <path d="M77.3706 28.545C75.4814 28.545 74.1171 28.101 73.2775 27.2131C72.4554 26.3074 72.0443 24.8424 72.0443 22.8179V13.3883L66.2983 27.3463H65.4324L58.4007 12.8556V27.3463H57.0889V9.76562H60.2899L66.6394 22.8446L72.0181 9.76562H75.4552V22.8179C75.4552 24.4872 75.5951 25.7125 75.875 26.4939C76.1549 27.2753 76.6534 27.737 77.3706 27.879V28.545Z" fill="#514ad7"/>
-          <path d="M83.2547 13.5444C82.6538 13.5444 82.1864 13.3345 81.8525 12.9146C81.5353 12.4947 81.3768 11.9794 81.3768 11.3687C81.3768 10.8725 81.502 10.4813 81.7523 10.195C82.0194 9.90876 82.3533 9.76562 82.7539 9.76562C83.3549 9.76562 83.8139 9.97556 84.1311 10.3954C84.4649 10.8153 84.6318 11.3306 84.6318 11.9413C84.6318 12.4375 84.4983 12.8287 84.2312 13.115C83.9808 13.4013 83.6553 13.5444 83.2547 13.5444ZM81.6272 18.8118C81.6272 17.8385 81.5103 17.1228 81.2766 16.6647C81.0429 16.1876 80.5755 15.9491 79.8744 15.9491H79.624V15.0903H82.6287C83.2297 15.0903 83.6887 15.2048 84.0059 15.4338C84.323 15.6628 84.5484 16.0445 84.6819 16.5789C84.8155 17.0941 84.8822 17.8385 84.8822 18.8118V28.545H81.6272V18.8118Z" fill="#514ad7"/>
-          <path d="M92.6904 11.046H90.8645C89.9045 11.046 89.1673 11.3116 88.653 11.8427C88.1558 12.3739 87.9072 13.2464 87.9072 14.4605H87.1357V12.0419C87.1357 10.5244 87.8644 9.76562 89.3216 9.76562H101.408V11.046H96.0334V28.545H92.6904V11.046Z" fill="#514ad7"/>
-          <path d="M117.686 28.545C116.743 28.545 115.885 28.246 115.113 27.648C114.341 27.0314 113.535 25.9757 112.694 24.4808L110.121 19.8H109.091V28.2647H105.72V13.4094C105.72 12.4564 105.6 11.7557 105.36 11.3072C105.12 10.8401 104.639 10.6065 103.919 10.6065H103.662V9.76562H110.764C112.548 9.76562 114.152 10.1207 115.576 10.8307C117 11.5408 117.712 12.9049 117.712 14.9229C117.712 17.2587 116.323 18.8096 113.543 19.5757L116.245 24.4808C117.257 26.3307 118.321 27.3584 119.436 27.564V28.2647C119.299 28.3394 119.05 28.4048 118.69 28.4609C118.33 28.5169 117.995 28.545 117.686 28.545ZM110.635 18.6788C111.596 18.6788 112.411 18.3705 113.08 17.7539C113.766 17.1185 114.109 16.1282 114.109 14.7828C114.109 13.4561 113.775 12.4751 113.106 11.8398C112.437 11.2044 111.656 10.8868 110.764 10.8868C110.267 10.8868 109.881 10.9242 109.606 10.9989L109.091 11.083V18.6788H110.635Z" fill="#514ad7"/>
-          <path d="M138.422 28.545C137.289 28.545 136.263 28.2999 135.346 27.8096C134.428 27.3006 133.681 26.3201 133.106 24.8683L132.485 23.2845H125.306L123.093 28.4318H121.69L129.651 9.76562H130.866L136.911 24.8683C137.595 26.6218 138.53 27.5645 139.718 27.6965V28.4036C139.394 28.4978 138.962 28.545 138.422 28.545ZM125.873 22.0118H131.972L129.004 14.6302L125.873 22.0118Z" fill="#514ad7"/>
-          <path d="M158.704 28.545C157.571 28.545 156.545 28.2999 155.628 27.8096C154.71 27.3006 153.963 26.3201 153.387 24.8683L152.767 23.2845H145.588L143.375 28.4318H141.971L149.933 9.76562H151.147L157.193 24.8683C157.877 26.6218 158.812 27.5645 160 27.6965V28.4036C159.676 28.4978 159.244 28.545 158.704 28.545ZM146.155 22.0118H152.254L149.285 14.6302L146.155 22.0118Z" fill="#514ad7"/>
+<div class="auth-canvas">
+  <div class="auth-grid">
+    <!-- Left Column: Brand, Headline, Terminal Line & Official MAHIBOT -->
+    <div>
+      <a href="/login" class="brand-row" title="MiTRAA">
+        <svg width="36" height="30" viewBox="0 0 52 43" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16.6267 5.9173C17.72 4.03071 17.0712 1.61834 15.1776 0.529112C13.2839 -0.560112 10.8625 0.0862819 9.76922 1.97287L0.531093 17.9141C-0.562209 19.8007 0.086605 22.2131 1.98026 23.3023C3.87391 24.3915 6.29532 23.7451 7.38862 21.8585L16.6267 5.9173Z" fill="url(#mitraa_mark)"/>
+          <path d="M27.5522 5.95017C28.6455 4.06358 27.9967 1.65121 26.103 0.561982C24.2093 -0.527242 21.7879 0.119152 20.6946 2.00574L11.4565 17.947C10.3632 19.8336 11.012 22.2459 12.9057 23.3352C14.7993 24.4244 17.2207 23.778 18.314 21.8914L27.5522 5.95017Z" fill="url(#mitraa_mark)"/>
+          <path d="M49.6577 5.95018C50.751 4.06359 50.1022 1.65121 48.2085 0.561982C46.3149 -0.527242 43.8935 0.119153 42.8001 2.00574L23.0141 36.1484C21.9208 38.035 22.5696 40.4474 24.4632 41.5366C26.3569 42.6258 28.7783 41.9794 29.8716 40.0928L49.6577 5.95018Z" fill="url(#mitraa_mark)"/>
+          <path d="M38.5059 5.95017C39.5992 4.06358 38.9504 1.65121 37.0568 0.561982C35.1631 -0.527242 32.7417 0.119153 31.6484 2.00574L27.0107 10.0085C25.9174 11.8951 26.5662 14.3075 28.4599 15.3967C30.3535 16.4859 32.7749 15.8395 33.8682 13.9529L38.5059 5.95017Z" fill="url(#mitraa_mark)"/>
+          <path d="M29.8668 19.824C29.8668 22.0024 28.0942 23.7684 25.9076 23.7684C23.721 23.7684 21.9484 22.0024 21.9484 19.824C21.9484 17.6455 23.721 15.8795 25.9076 15.8795C28.0942 15.8795 29.8668 17.6455 29.8668 19.824Z" fill="url(#mitraa_mark)"/>
           <defs>
-            <linearGradient id="paint0_linear_login" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#6c63ff"/>
-              <stop offset="1" stop-color="#514ad7"/>
-            </linearGradient>
-            <linearGradient id="paint1_linear_login" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#6c63ff"/>
-              <stop offset="1" stop-color="#514ad7"/>
-            </linearGradient>
-            <linearGradient id="paint2_linear_login" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#6c63ff"/>
-              <stop offset="1" stop-color="#514ad7"/>
-            </linearGradient>
-            <linearGradient id="paint3_linear_login" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#6c63ff"/>
-              <stop offset="1" stop-color="#514ad7"/>
-            </linearGradient>
-            <linearGradient id="paint4_linear_login" x1="0.0032" y1="4.47" x2="31.24" y2="42.19" gradientUnits="userSpaceOnUse">
-              <stop stop-color="#6c63ff"/>
+            <linearGradient id="mitraa_mark" x1="0" y1="4" x2="40" y2="42" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#8b83ff"/>
               <stop offset="1" stop-color="#514ad7"/>
             </linearGradient>
           </defs>
         </svg>
+        <div class="brand-wordmark">Mi<span>TRAA</span></div>
+      </a>
+
+      <div class="hero-eyebrow">TEAM MANAGEMENT PLATFORM</div>
+      <h1 class="hero-headline">
+        Plan.<br>
+        Track.<br>
+        <span class="deliver-grad">Deliver.</span>
+      </h1>
+      <p class="hero-sub">
+        Great teams don't just work together. They build, collaborate and deliver extraordinary things together.
+      </p>
+      <div class="hero-prompt">
+        <span class="prompt-arrow">&gt;</span>
+        <span>Building better together...</span>
+        <span class="cursor-blink" aria-hidden="true"></span>
       </div>
-      <h2 style="margin: 0; font-size: 21px; font-weight: 700; color: #1a1a2e; letter-spacing: -0.015em;">Team Management</h2>
-    </div>
 
-    {% if error %}
-    <div class="alert alert-error" style="border-radius: 8px; font-size: 13px; margin-bottom: 1.1rem;">
-      {{ error }}
-    </div>
-    {% endif %}
-
-    <form method="POST" action="/login">
-      <input type="hidden" name="next" value="{{ next_url or '/projects' }}">
-
-      <div style="margin-bottom: 1.1rem;">
-        <label for="username" style="display: block; font-weight: 600; font-size: 13px; color: #1a1a2e; margin-bottom: 0.4rem;">Username or Email</label>
-        <input type="text" id="username" name="username" value="{{ username or '' }}" required autofocus class="login-input" placeholder="Enter username or email">
-      </div>
-
-      <div style="margin-bottom: 1.5rem;">
-        <label for="password" style="display: block; font-weight: 600; font-size: 13px; color: #1a1a2e; margin-bottom: 0.4rem;">Password</label>
-        <div style="position: relative;">
-          <input type="password" id="password" name="password" required class="login-input" style="padding-right: 3.75rem;" placeholder="Enter password">
-          <button type="button" onclick="togglePasswordVisibility()" id="togglePwdBtn" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: #f1f0fc; border: none; border-radius: 5px; color: #514ad7; font-size: 11.5px; font-weight: 600; cursor: pointer; padding: 4px 8px;">Show</button>
+      <!-- Official MAHIBOT Mascot from mymitraa.com -->
+      <div class="mahibot-stage">
+        <div class="mahibot-avatar-wrap" onclick="cycleMahiGreeting()" title="Click MAHIBOT">
+          <div class="mahibot-glow" aria-hidden="true"></div>
+          <img src="/static/img/mahibot.webp" alt="MAHIBOT Mascot" class="mahibot-img">
+        </div>
+        <div class="mahibot-bubble" id="mahiBubble">
+          <strong>Hello! 👋</strong><br>
+          Ready to get things done?
         </div>
       </div>
+    </div>
 
-      <button type="submit" class="login-submit-btn">Sign In</button>
-    </form>
+    <!-- Right Column: Asymmetric Dark Glass Sign-In Card -->
+    <div class="auth-card">
+      <div class="card-kicker">// SECURE ACCESS</div>
+      <h2 class="card-title">Welcome back.</h2>
+      <p class="card-desc">
+        Sign in to your workspace and continue building something great.
+      </p>
 
-    {% if debug %}
-    <div style="margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid #edeafd; font-size: 12.5px; color: #6c698d; background: #fbfbfe; border-radius: 6px; padding: 12px;">
-      <p style="margin: 0 0 0.5rem 0; font-weight: 700; color: #514ad7; text-transform: uppercase; font-size: 11px; letter-spacing: 0.05em;">Demo Credentials (click to fill):</p>
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px;">
-        <button type="button" onclick="fillDemoLogin('venkatesh')" style="text-align: left; background: #fff; border: 1px solid #e2e0f8; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 12px; color: #1a1a2e;">👤 <strong>Venkatesh</strong>: <code>venkatesh</code></button>
-        <button type="button" onclick="fillDemoLogin('pritish')" style="text-align: left; background: #fff; border: 1px solid #e2e0f8; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 12px; color: #1a1a2e;">👤 <strong>Pritish</strong>: <code>pritish</code></button>
-        <button type="button" onclick="fillDemoLogin('jatin')" style="text-align: left; background: #fff; border: 1px solid #e2e0f8; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 12px; color: #1a1a2e;">👤 <strong>Jatin</strong>: <code>jatin</code></button>
-        <button type="button" onclick="fillDemoLogin('priyanshu')" style="text-align: left; background: #fff; border: 1px solid #e2e0f8; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-size: 12px; color: #1a1a2e;">👤 <strong>Priyanshu</strong>: <code>priyanshu</code></button>
+      {% if error %}
+      <div class="auth-error">{{ error }}</div>
+      {% endif %}
+
+      <form method="POST" action="/login">
+        <input type="hidden" name="next" value="{{ next_url or '/projects' }}">
+
+        <div style="margin-bottom: 18px;">
+          <label for="username" class="auth-label">USERNAME / EMAIL</label>
+          <input type="text" id="username" name="username" value="{{ username or '' }}" required autofocus class="auth-input" placeholder="Enter your username or email">
+        </div>
+
+        <div style="margin-bottom: 22px;">
+          <label for="password" class="auth-label">PASSWORD</label>
+          <div style="position: relative;">
+            <input type="password" id="password" name="password" required class="auth-input" style="padding-right: 60px;" placeholder="Enter your password">
+            <button type="button" onclick="togglePasswordVisibility()" id="togglePwdBtn" class="show-btn">SHOW</button>
+          </div>
+        </div>
+
+        <button type="submit" class="signin-btn">Sign In &rarr;</button>
+      </form>
+
+      {% if debug %}
+      <div style="margin-top: 20px; padding: 12px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(139, 131, 255, 0.2);">
+        <div style="font-size: 11px; font-weight: 700; color: #8b83ff; margin-bottom: 8px;">DEV QUICK LOGIN</div>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+          <button type="button" onclick="fillDemoLogin('admin')" style="background: rgba(139,131,255,0.16); color: #e2e8f0; border: 1px solid rgba(139,131,255,0.3); border-radius: 6px; padding: 4px 10px; font-size: 12px; cursor: pointer;">admin</button>
+        </div>
       </div>
-      <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e0f8;">
-        <button type="button" onclick="fillDemoLogin('admin')" style="width: 100%; text-align: left; background: #fff; border: 1px solid #d5d0f7; border-radius: 4px; padding: 5px 8px; cursor: pointer; font-size: 12.5px; color: #1a1a2e;">🔑 <strong>Admin</strong>: <code>admin</code></button>
+      {% endif %}
+
+      <div class="card-footer">
+        &copy; 2026 MiTRAA &middot; Built for better teamwork.
       </div>
     </div>
-    {% endif %}
   </div>
 </div>
+
 <script>
   function togglePasswordVisibility() {
     var pwd = document.getElementById('password');
     var btn = document.getElementById('togglePwdBtn');
     if (pwd.type === 'password') {
       pwd.type = 'text';
-      btn.textContent = 'Hide';
+      btn.textContent = 'HIDE';
     } else {
       pwd.type = 'password';
-      btn.textContent = 'Show';
+      btn.textContent = 'SHOW';
     }
   }
+
+  var _mahiMsgs = [
+    "<strong>Hello! 👋</strong><br>Ready to get things done?",
+    "<strong>Hi, I'm MAHIBOT! 🐧</strong><br>Let's crush today's sprint goals.",
+    "<strong>Plan. Track. Deliver. 🚀</strong><br>Your workspace is ready!"
+  ];
+  var _mahiIdx = 0;
+  function cycleMahiGreeting() {
+    _mahiIdx = (_mahiIdx + 1) % _mahiMsgs.length;
+    var el = document.getElementById('mahiBubble');
+    if (el) el.innerHTML = _mahiMsgs[_mahiIdx];
+  }
+
   {% if debug %}
   function fillDemoLogin(username) {
     document.getElementById('username').value = username;

@@ -5,7 +5,8 @@ from typing import Optional, List, Dict, Any
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request, Response, Form, Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from app.config import (
@@ -56,6 +57,17 @@ import time
 from urllib.parse import urlparse
 
 app = FastAPI(title="mymitraa", debug=DEBUG, lifespan=lifespan)
+
+STATIC_DIR = BASE_DIR / "app" / "static"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    fav_path = STATIC_DIR / "img" / "favicon.png"
+    if fav_path.exists():
+        return FileResponse(str(fav_path))
+    return Response(status_code=204)
 
 # In-memory rate limiting tracker for login failures
 _login_failures: Dict[str, List[float]] = {}
