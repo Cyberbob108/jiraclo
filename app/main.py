@@ -5,10 +5,10 @@ from typing import Optional, List, Dict, Any
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request, Response, Form, Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config import BASE_DIR, DEBUG
+from app.config import BASE_DIR, DEBUG, COOKIE_SECURE, SEED_DEMO_ON_STARTUP
 from app.db import get_connection, init_db
 from app.auth import (
     sign_session, verify_session, authenticate_user,
@@ -32,6 +32,9 @@ from app.services import (
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    if SEED_DEMO_ON_STARTUP:
+        from app.seed import seed_demo_data
+        seed_demo_data()
     yield
 
 import time
@@ -190,7 +193,13 @@ def login_post(
 
     response = RedirectResponse(target_next, status_code=303)
     cookie_val = sign_session(user.id)
-    is_secure = request.url.scheme == "https"
+    if COOKIE_SECURE == "true":
+        is_secure = True
+    elif COOKIE_SECURE == "false":
+        is_secure = False
+    else:
+        forwarded_proto = request.headers.get("x-forwarded-proto", "").lower()
+        is_secure = request.url.scheme == "https" or forwarded_proto == "https"
     response.set_cookie(
         key="session_user",
         value=cookie_val,
@@ -200,6 +209,11 @@ def login_post(
         max_age=7 * 24 * 3600
     )
     return response
+
+@app.get("/health")
+def health_check(conn: sqlite3.Connection = Depends(get_db)):
+    conn.execute("SELECT 1").fetchone()
+    return JSONResponse({"status": "ok"})
 
 @app.get("/logout")
 def logout():
@@ -307,11 +321,11 @@ def projects_edit_post(
 def get_project_filtered_issues(
     conn: sqlite3.Connection,
     project_id: int,
-    q: Optional[str],
-    issue_type: Optional[str],
-    assignee_id: Optional[str],
-    status: Optional[str],
-    epic_id: Optional[str]
+    q: Optional[str] = None,
+    issue_type: Optional[str] = None,
+    assignee_id: Optional[str] = None,
+    status: Optional[str] = None,
+    epic_id: Optional[str] = None
 ) -> List[Issue]:
     sql = """
         SELECT i.*, 
@@ -370,28 +384,38 @@ def get_project_filtered_issues(
     issues: List[Issue] = []
     for r in rows:
         parent_key = f"{r['project_key']}-{r['parent_number']}" if r["parent_number"] else None
+        r_dict = dict(r)
         issue = Issue(
-            id=r["id"],
-            project_id=r["project_id"],
-            number=r["number"],
-            type=r["type"],
-            parent_id=r["parent_id"],
-            title=r["title"],
-            description=r["description"],
-            status=r["status"],
-            priority=r["priority"],
-            assignee_id=r["assignee_id"],
-            reporter_id=r["reporter_id"],
-            due_date=r["due_date"],
-            estimate_hours=r["estimate_hours"],
-            created_at=r["created_at"],
-            updated_at=r["updated_at"],
-            project_key=r["project_key"],
-            project_name=r["project_name"],
-            assignee_name=r["assignee_name"],
-            reporter_name=r["reporter_name"],
+            id=r_dict["id"],
+            project_id=r_dict["project_id"],
+            number=r_dict["number"],
+            type=r_dict["type"],
+            parent_id=r_dict["parent_id"],
+            title=r_dict["title"],
+            description=r_dict.get("description") or "",
+            status=r_dict["status"],
+            priority=r_dict["priority"],
+            assignee_id=r_dict["assignee_id"],
+            reporter_id=r_dict["reporter_id"],
+            due_date=r_dict["due_date"],
+            estimate_hours=r_dict["estimate_hours"],
+            remaining_hours=r_dict.get("remaining_hours"),
+            resolution=r_dict.get("resolution") or "Unresolved",
+            labels=r_dict.get("labels") or "",
+            fix_version=r_dict.get("fix_version") or "",
+            component=r_dict.get("component") or "",
+            security_level=r_dict.get("security_level") or "Unrestricted Access",
+            sprint_id=r_dict.get("sprint_id"),
+            votes=int(r_dict.get("votes") or 0),
+            watchers=int(r_dict.get("watchers") or 0),
+            created_at=r_dict["created_at"],
+            updated_at=r_dict["updated_at"],
+            project_key=r_dict["project_key"],
+            project_name=r_dict["project_name"],
+            assignee_name=r_dict["assignee_name"],
+            reporter_name=r_dict["reporter_name"],
             parent_key=parent_key,
-            parent_title=r["parent_title"]
+            parent_title=r_dict["parent_title"]
         )
         setattr(issue, "rolled_up_hours", get_issue_rolled_up_hours(conn, issue.id))
         issues.append(issue)
@@ -1554,11 +1578,17 @@ def team_dashboard(
 def team_dashboard_user_detail(
     user_id: int,
     request: Request,
-    start_date: str = Query(...),
-    end_date: str = Query(...),
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    today = date.today()
+    this_monday = today - timedelta(days=today.weekday())
+    this_sunday = this_monday + timedelta(days=6)
+    effective_start = start_date or this_monday.isoformat()
+    effective_end = end_date or this_sunday.isoformat()
+
     member = get_user_by_id(conn, user_id)
     if not member:
         raise HTTPException(status_code=404, detail="User not found.")
@@ -1572,7 +1602,7 @@ def team_dashboard_user_detail(
         JOIN projects p ON i.project_id = p.id
         WHERE w.user_id = ? AND w.date >= ? AND w.date <= ?
         ORDER BY p.name ASC, i.number ASC, w.date DESC, w.id DESC
-    """, (user_id, start_date, end_date)).fetchall()
+    """, (user_id, effective_start, effective_end)).fetchall()
 
     total_hours = round(sum(float(r["hours"]) for r in rows), 2)
 
@@ -1612,8 +1642,8 @@ def team_dashboard_user_detail(
 
     return render("dashboard/user_detail.html", request, {
         "member": member,
-        "start_date": start_date,
-        "end_date": end_date,
+        "start_date": effective_start,
+        "end_date": effective_end,
         "total_hours": total_hours,
         "project_groups": project_groups
     }, current_user)

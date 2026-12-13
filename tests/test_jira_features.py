@@ -183,4 +183,32 @@ def test_authenticate_user_case_insensitive_and_email(db_conn):
     assert authenticate_user(db_conn, "admin", "wrong") is None
     assert authenticate_user(db_conn, "", "password123") is None
 
+def test_health_and_project_module_routes(auth_client_admin, db_conn):
+    h = auth_client_admin.get("/health")
+    assert h.status_code == 200
+    assert h.json() == {"status": "ok"}
+
+    p = create_project(db_conn, "TST", "Test Project")
+    sp = create_sprint(db_conn, p.id, "Sprint Alpha", "Verify sprint backlog", "2026-12-01", "2026-12-14")
+    issue = create_issue(db_conn, p.id, "story", "Verify Sprint Display", sprint_id=sp.id, fix_version="v1.0", component="API")
+
+    bl = auth_client_admin.get(f"/projects/{p.id}/backlog")
+    assert bl.status_code == 200
+    assert "Sprint Alpha" in bl.text
+    assert issue.key in bl.text
+
+    for path in [
+        f"/projects/{p.id}/board",
+        f"/projects/{p.id}/list",
+        f"/projects/{p.id}/releases",
+        f"/projects/{p.id}/reports",
+        f"/projects/{p.id}/components",
+        f"/projects/{p.id}/plans",
+        "/plans",
+        "/dashboard/user/1",
+    ]:
+        r = auth_client_admin.get(path)
+        assert r.status_code == 200, f"Expected 200 on {path}, got {r.status_code}"
+
+
 

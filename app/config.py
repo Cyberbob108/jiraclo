@@ -9,6 +9,8 @@ DATABASE_URL = os.environ.get("DATABASE_URL", f"sqlite:///{BASE_DIR / 'tracker.d
 SECRET_KEY = os.environ.get("SECRET_KEY", "minijira-insecure-secret-key-change-in-production-123456789")
 
 DEBUG = os.environ.get("DEBUG", "false").lower() in ("1", "true", "yes")
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "auto").strip().lower()
+SEED_DEMO_ON_STARTUP = os.environ.get("SEED_DEMO", "false").lower() in ("1", "true", "yes")
 
 # SQLite db path helper
 def get_sqlite_db_path() -> Path:

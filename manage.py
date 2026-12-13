@@ -24,14 +24,23 @@ def main():
         print("Database initialized successfully.")
     elif command == "runserver":
         import uvicorn
-        port = 8000
-        if len(sys.argv) > 2:
+        prod = "--prod" in sys.argv
+        host = os.environ.get("HOST", "0.0.0.0" if prod else "127.0.0.1")
+        port = int(os.environ.get("PORT", "8000"))
+        if len(sys.argv) > 2 and not sys.argv[2].startswith("-"):
             try:
                 port = int(sys.argv[2])
             except ValueError:
                 pass
-        print(f"Starting server on http://127.0.0.1:{port}...")
-        uvicorn.run("app.main:app", host="127.0.0.1", port=port, reload=True)
+        print(f"Starting server on http://{host}:{port}...")
+        uvicorn.run(
+            "app.main:app",
+            host=host,
+            port=port,
+            reload=not prod,
+            proxy_headers=True,
+            forwarded_allow_ips="*"
+        )
     elif command == "test":
         import pytest
         exit_code = pytest.main(["tests", "-p", "no:cov", "-p", "no:xdist"] + sys.argv[2:])

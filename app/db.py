@@ -7,6 +7,9 @@ from app.config import get_sqlite_db_path
 def get_connection(db_path: Path | str | None = None) -> sqlite3.Connection:
     if db_path is None:
         db_path = get_sqlite_db_path()
+    path_obj = Path(db_path)
+    if str(db_path) != ":memory:":
+        path_obj.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(
         str(db_path),
         check_same_thread=False,
