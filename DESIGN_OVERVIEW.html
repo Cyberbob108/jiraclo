@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MyMiTRAA — Complete Design Overview, Application Flow &amp; Tech Stack</title>
+  <style>
+    :root {
+      --brand-primary: #514ad7;
+      --brand-accent: #6c63ff;
+      --brand-tint: #f4f3ff;
+      --brand-border: #e2e0f8;
+      --text-dark: #1a1a2e;
+      --text-body: #334155;
+      --text-muted: #64748b;
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --green-bg: #e3fcef;
+      --green-text: #006644;
+      --amber-bg: #fffbeb;
+      --amber-text: #92400e;
+      --red-bg: #fef2f2;
+      --red-text: #991b1b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--text-body);
+      background: var(--bg-page);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* Sticky Top Toolbar (hidden on PDF print) */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: #ffffff;
+      border-bottom: 1px solid var(--brand-border);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      box-shadow: 0 2px 10px rgba(81, 74, 215, 0.08);
+    }
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .toolbar-nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .toolbar-nav a {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-decoration: none;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #f1f5f9;
+    }
+    .toolbar-nav a:hover {
+      color: var(--brand-primary);
+      background: var(--brand-tint);
+    }
+    .btn-pdf {
+      background: linear-gradient(90deg, var(--brand-accent), var(--brand-primary));
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 18px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(81, 74, 215, 0.28);
+      white-space: nowrap;
+    }
+    .btn-pdf:hover { opacity: 0.92; }
+
+    /* Main Document Container */
+    .doc-container {
+      max-width: 1020px;
+      margin: 28px auto 60px auto;
+      padding: 0 20px;
+    }
+
+    /* Cover Header Card */
+    .cover-card {
+      background: #ffffff;
+      border: 1px solid var(--brand-border);
+      border-top: 6px solid var(--brand-primary);
+      border-radius: 10px;
+      padding: 36px 40px;
+      margin-bottom: 28px;
+      box-shadow: 0 4px 20px rgba(26, 26, 46, 0.05);
+    }
+    .cover-meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+      padding-top: 20px;
+      border-top: 1px solid var(--brand-border);
+    }
+    .meta-pill {
+      background: var(--brand-tint);
+      border: 1px solid var(--brand-border);
+      border-radius: 6px;
+      padding: 10px 14px;
+    }
+    .meta-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--brand-primary);
+    }
+    .meta-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-dark);
+      margin-top: 2px;
+    }
+
+    /* Separate Section Cards */
+    section.doc-section {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 32px 36px;
+      margin-bottom: 28px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      border-bottom: 2px solid var(--brand-tint);
+    }
+    .section-num {
+      background: linear-gradient(135deg, var(--brand-accent), var(--brand-primary));
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 14px;
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    h1 {
+      margin: 12px 0 8px 0;
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--text-dark);
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--text-dark);
+    }
+    h3 {
+      margin: 22px 0 10px 0;
+      font-size: 15.5px;
+      font-weight: 700;
+      color: var(--brand-primary);
+    }
+    p { margin: 0 0 12px 0; }
+    ul, ol { margin: 0 0 14px 0; padding-left: 22px; }
+    li { margin-bottom: 6px; }
+    code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 12.5px;
+      background: #f1f5f9;
+      color: #312e81;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 16px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12.5px;
+      line-height: 1.5;
+      margin: 12px 0 18px 0;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 20px 0;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 10px 12px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--brand-tint);
+      color: var(--text-dark);
+      font-weight: 700;
+      font-size: 12.5px;
+    }
+    tr:nth-child(even) td { background: #fafbfc; }
+
+    /* Cards & Grids */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin: 14px 0;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+      margin: 14px 0;
+    }
+    .info-box {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 16px;
+      background: #ffffff;
+      break-inside: avoid;
+    }
+    .info-box.pro {
+      border-left: 4px solid #00875a;
+      background: #f6fef9;
+    }
+    .info-box.con {
+      border-left: 4px solid #de350b;
+      background: #fffafa;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .badge-purple { background: var(--brand-tint); color: var(--brand-primary); }
+    .badge-green { background: var(--green-bg); color: var(--green-text); }
+    .badge-amber { background: var(--amber-bg); color: var(--amber-text); }
+    .badge-red { background: var(--red-bg); color: var(--red-text); }
+
+    .diagram-wrap {
+      border: 1px solid var(--brand-border);
+      background: #fcfcff;
+      border-radius: 8px;
+      padding: 16px;
+      margin: 16px 0;
+      text-align: center;
+      overflow-x: auto;
+      break-inside: avoid;
+    }
+    .diagram-caption {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 8px;
+      font-weight: 600;
+    }
+
+    .flow-step {
+      display: flex;
+      gap: 14px;
+      padding: 12px 14px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 10px;
+      background: #ffffff;
+      break-inside: avoid;
+    }
+    .flow-badge {
+      background: var(--brand-primary);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 12px;
+      min-width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    /* Responsive */
+    @media (max-width: 768px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .toolbar { flex-direction: column; align-items: flex-start; }
+      section.doc-section, .cover-card { padding: 20px; }
+    }
+
+    /* Print / PDF Export Optimization */
+    @page {
+      size: A4;
+      margin: 14mm 12mm;
+    }
+    @media print {
+      body {
+        background: #ffffff;
+        font-size: 11.5px;
+        line-height: 1.45;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .doc-container {
+        max-width: 100%;
+        margin: 0;
+        padding: 0;
+      }
+      .cover-card {
+        box-shadow: none;
+        margin-bottom: 16px;
+        padding: 22px 24px;
+      }
+      section.doc-section {
+        box-shadow: none;
+        border: 1px solid #cbd5e1;
+        padding: 20px 22px;
+        margin-bottom: 18px;
+        break-before: page;
+        page-break-before: always;
+      }
+      section.doc-section.first-section {
+        break-before: auto;
+        page-break-before: auto;
+      }
+      table, tr, .info-box, .diagram-wrap, .flow-step, pre {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      h2, h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Action Toolbar (Hidden when printing to PDF) -->
+  <div class="toolbar no-print">
+    <div class="toolbar-left">
+      <svg width="110" height="26" viewBox="0 0 160 43" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M16.6267 5.9173C17.72 4.03071 17.0712 1.61834 15.1776 0.529112C13.2839 -0.560112 10.8625 0.0862819 9.76922 1.97287L0.531093 17.9141C-0.562209 19.8007 0.086605 22.2131 1.98026 23.3023C3.87391 24.3915 6.29532 23.7451 7.38862 21.8585L16.6267 5.9173Z" fill="#514ad7"/>
+        <path d="M27.5522 5.95017C28.6455 4.06358 27.9967 1.65121 26.103 0.561982C24.2093 -0.527242 21.7879 0.119152 20.6946 2.00574L11.4565 17.947C10.3632 19.8336 11.012 22.2459 12.9057 23.3352C14.7993 24.4244 17.2207 23.778 18.314 21.8914L27.5522 5.95017Z" fill="#514ad7"/>
+        <path d="M49.6577 5.95018C50.751 4.06359 50.1022 1.65121 48.2085 0.561982C46.3149 -0.527242 43.8935 0.119153 42.8001 2.00574L23.0141 36.1484C21.9208 38.035 22.5696 40.4474 24.4632 41.5366C26.3569 42.6258 28.7783 41.9794 29.8716 40.0928L49.6577 5.95018Z" fill="#6c63ff"/>
+        <path d="M38.5059 5.95017C39.5992 4.06358 38.9504 1.65121 37.0568 0.561982C35.1631 -0.527242 32.7417 0.119153 31.6484 2.00574L27.0107 10.0085C25.9174 11.8951 26.5662 14.3075 28.4599 15.3967C30.3535 16.4859 32.7749 15.8395 33.8682 13.9529L38.5059 5.95017Z" fill="#6c63ff"/>
+        <path d="M29.8668 19.824C29.8668 22.0024 28.0942 23.7684 25.9076 23.7684C23.721 23.7684 21.9484 22.0024 21.9484 19.824C21.9484 17.6455 23.721 15.8795 25.9076 15.8795C28.0942 15.8795 29.8668 17.6455 29.8668 19.824Z" fill="#514ad7"/>
+        <path d="M77.3706 28.545C75.4814 28.545 74.1171 28.101 73.2775 27.2131C72.4554 26.3074 72.0443 24.8424 72.0443 22.8179V13.3883L66.2983 27.3463H65.4324L58.4007 12.8556V27.3463H57.0889V9.76562H60.2899L66.6394 22.8446L72.0181 9.76562H75.4552V22.8179C75.4552 24.4872 75.5951 25.7125 75.875 26.4939C76.1549 27.2753 76.6534 27.737 77.3706 27.879V28.545Z" fill="#514ad7"/>
+        <path d="M83.2547 13.5444C82.6538 13.5444 82.1864 13.3345 81.8525 12.9146C81.5353 12.4947 81.3768 11.9794 81.3768 11.3687C81.3768 10.8725 81.502 10.4813 81.7523 10.195C82.0194 9.90876 82.3533 9.76562 82.7539 9.76562C83.3549 9.76562 83.8139 9.97556 84.1311 10.3954C84.4649 10.8153 84.6318 11.3306 84.6318 11.9413C84.6318 12.4375 84.4983 12.8287 84.2312 13.115C83.9808 13.4013 83.6553 13.5444 83.2547 13.5444ZM81.6272 18.8118C81.6272 17.8385 81.5103 17.1228 81.2766 16.6647C81.0429 16.1876 80.5755 15.9491 79.8744 15.9491H79.624V15.0903H82.6287C83.2297 15.0903 83.6887 15.2048 84.0059 15.4338C84.323 15.6628 84.5484 16.0445 84.6819 16.5789C84.8155 17.0941 84.8822 17.8385 84.8822 18.8118V28.545H81.6272V18.8118Z" fill="#514ad7"/>
+        <path d="M92.6904 11.046H90.8645C89.9045 11.046 89.1673 11.3116 88.653 11.8427C88.1558 12.3739 87.9072 13.2464 87.9072 14.4605H87.1357V12.0419C87.1357 10.5244 87.8644 9.76562 89.3216 9.76562H101.408V11.046H96.0334V28.545H92.6904V11.046Z" fill="#514ad7"/>
+        <path d="M117.686 28.545C116.743 28.545 115.885 28.246 115.113 27.648C114.341 27.0314 113.535 25.9757 112.694 24.4808L110.121 19.8H109.091V28.2647H105.72V13.4094C105.72 12.4564 105.6 11.7557 105.36 11.3072C105.12 10.8401 104.639 10.6065 103.919 10.6065H103.662V9.76562H110.764C112.548 9.76562 114.152 10.1207 115.576 10.8307C117 11.5408 117.712 12.9049 117.712 14.9229C117.712 17.2587 116.323 18.8096 113.543 19.5757L116.245 24.4808C117.257 26.3307 118.321 27.3584 119.436 27.564V28.2647C119.299 28.3394 119.05 28.4048 118.69 28.4609C118.33 28.5169 117.995 28.545 117.686 28.545ZM110.635 18.6788C111.596 18.6788 112.411 18.3705 113.08 17.7539C113.766 17.1185 114.109 16.1282 114.109 14.7828C114.109 13.4561 113.775 12.4751 113.106 11.8398C112.437 11.2044 111.656 10.8868 110.764 10.8868C110.267 10.8868 109.881 10.9242 109.606 10.9989L109.091 11.083V18.6788H110.635Z" fill="#514ad7"/>
+        <path d="M138.422 28.545C137.289 28.545 136.263 28.2999 135.346 27.8096C134.428 27.3006 133.681 26.3201 133.106 24.8683L132.485 23.2845H125.306L123.093 28.4318H121.69L129.651 9.76562H130.866L136.911 24.8683C137.595 26.6218 138.53 27.5645 139.718 27.6965V28.4036C139.394 28.4978 138.962 28.545 138.422 28.545ZM125.873 22.0118H131.972L129.004 14.6302L125.873 22.0118Z" fill="#514ad7"/>
+        <path d="M158.704 28.545C157.571 28.545 156.545 28.2999 155.628 27.8096C154.71 27.3006 153.963 26.3201 153.387 24.8683L152.767 23.2845H145.588L143.375 28.4318H141.971L149.933 9.76562H151.147L157.193 24.8683C157.877 26.6218 158.812 27.5645 160 27.6965V28.4036C159.676 28.4978 159.244 28.545 158.704 28.545ZM146.155 22.0118H152.254L149.285 14.6302L146.155 22.0118Z" fill="#514ad7"/>
+      </svg>
+      <div class="toolbar-nav">
+        <a href="#sec-1">1. Overview &amp; YAGNI</a>
+        <a href="#sec-2">2. Tech Stack &amp; Rationale</a>
+        <a href="#sec-3">3. Architecture</a>
+        <a href="#sec-4">4. Database Schema</a>
+        <a href="#sec-5">5. Application Flows</a>
+        <a href="#sec-6">6. SaaS Security</a>
+        <a href="#sec-7">7. Pros &amp; Cons</a>
+      </div>
+    </div>
+    <button class="btn-pdf" onclick="window.print()" title="Save or Print this document as a PDF">
+      ⬇ Download / Save as PDF
+    </button>
+  </div>
+
+  <div class="doc-container">
+
+    <!-- COVER PAGE / DOCUMENT HEADER -->
+    <div class="cover-card">
+      <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+        <svg width="144" height="36" viewBox="0 0 160 43" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16.6267 5.9173C17.72 4.03071 17.0712 1.61834 15.1776 0.529112C13.2839 -0.560112 10.8625 0.0862819 9.76922 1.97287L0.531093 17.9141C-0.562209 19.8007 0.086605 22.2131 1.98026 23.3023C3.87391 24.3915 6.29532 23.7451 7.38862 21.8585L16.6267 5.9173Z" fill="#514ad7"/>
+          <path d="M27.5522 5.95017C28.6455 4.06358 27.9967 1.65121 26.103 0.561982C24.2093 -0.527242 21.7879 0.119152 20.6946 2.00574L11.4565 17.947C10.3632 19.8336 11.012 22.2459 12.9057 23.3352C14.7993 24.4244 17.2207 23.778 18.314 21.8914L27.5522 5.95017Z" fill="#514ad7"/>
+          <path d="M49.6577 5.95018C50.751 4.06359 50.1022 1.65121 48.2085 0.561982C46.3149 -0.527242 43.8935 0.119153 42.8001 2.00574L23.0141 36.1484C21.9208 38.035 22.5696 40.4474 24.4632 41.5366C26.3569 42.6258 28.7783 41.9794 29.8716 40.0928L49.6577 5.95018Z" fill="#6c63ff"/>
+          <path d="M38.5059 5.95017C39.5992 4.06358 38.9504 1.65121 37.0568 0.561982C35.1631 -0.527242 32.7417 0.119153 31.6484 2.00574L27.0107 10.0085C25.9174 11.8951 26.5662 14.3075 28.4599 15.3967C30.3535 16.4859 32.7749 15.8395 33.8682 13.9529L38.5059 5.95017Z" fill="#6c63ff"/>
+          <path d="M29.8668 19.824C29.8668 22.0024 28.0942 23.7684 25.9076 23.7684C23.721 23.7684 21.9484 22.0024 21.9484 19.824C21.9484 17.6455 23.721 15.8795 25.9076 15.8795C28.0942 15.8795 29.8668 17.6455 29.8668 19.824Z" fill="#514ad7"/>
+          <path d="M77.3706 28.545C75.4814 28.545 74.1171 28.101 73.2775 27.2131C72.4554 26.3074 72.0443 24.8424 72.0443 22.8179V13.3883L66.2983 27.3463H65.4324L58.4007 12.8556V27.3463H57.0889V9.76562H60.2899L66.6394 22.8446L72.0181 9.76562H75.4552V22.8179C75.4552 24.4872 75.5951 25.7125 75.875 26.4939C76.1549 27.2753 76.6534 27.737 77.3706 27.879V28.545Z" fill="#514ad7"/>
+          <path d="M83.2547 13.5444C82.6538 13.5444 82.1864 13.3345 81.8525 12.9146C81.5353 12.4947 81.3768 11.9794 81.3768 11.3687C81.3768 10.8725 81.502 10.4813 81.7523 10.195C82.0194 9.90876 82.3533 9.76562 82.7539 9.76562C83.3549 9.76562 83.8139 9.97556 84.1311 10.3954C84.4649 10.8153 84.6318 11.3306 84.6318 11.9413C84.6318 12.4375 84.4983 12.8287 84.2312 13.115C83.9808 13.4013 83.6553 13.5444 83.2547 13.5444ZM81.6272 18.8118C81.6272 17.8385 81.5103 17.1228 81.2766 16.6647C81.0429 16.1876 80.5755 15.9491 79.8744 15.9491H79.624V15.0903H82.6287C83.2297 15.0903 83.6887 15.2048 84.0059 15.4338C84.323 15.6628 84.5484 16.0445 84.6819 16.5789C84.8155 17.0941 84.8822 17.8385 84.8822 18.8118V28.545H81.6272V18.8118Z" fill="#514ad7"/>
+          <path d="M92.6904 11.046H90.8645C89.9045 11.046 89.1673 11.3116 88.653 11.8427C88.1558 12.3739 87.9072 13.2464 87.9072 14.4605H87.1357V12.0419C87.1357 10.5244 87.8644 9.76562 89.3216 9.76562H101.408V11.046H96.0334V28.545H92.6904V11.046Z" fill="#514ad7"/>
+          <path d="M117.686 28.545C116.743 28.545 115.885 28.246 115.113 27.648C114.341 27.0314 113.535 25.9757 112.694 24.4808L110.121 19.8H109.091V28.2647H105.72V13.4094C105.72 12.4564 105.6 11.7557 105.36 11.3072C105.12 10.8401 104.639 10.6065 103.919 10.6065H103.662V9.76562H110.764C112.548 9.76562 114.152 10.1207 115.576 10.8307C117 11.5408 117.712 12.9049 117.712 14.9229C117.712 17.2587 116.323 18.8096 113.543 19.5757L116.245 24.4808C117.257 26.3307 118.321 27.3584 119.436 27.564V28.2647C119.299 28.3394 119.05 28.4048 118.69 28.4609C118.33 28.5169 117.995 28.545 117.686 28.545ZM110.635 18.6788C111.596 18.6788 112.411 18.3705 113.08 17.7539C113.766 17.1185 114.109 16.1282 114.109 14.7828C114.109 13.4561 113.775 12.4751 113.106 11.8398C112.437 11.2044 111.656 10.8868 110.764 10.8868C110.267 10.8868 109.881 10.9242 109.606 10.9989L109.091 11.083V18.6788H110.635Z" fill="#514ad7"/>
+          <path d="M138.422 28.545C137.289 28.545 136.263 28.2999 135.346 27.8096C134.428 27.3006 133.681 26.3201 133.106 24.8683L132.485 23.2845H125.306L123.093 28.4318H121.69L129.651 9.76562H130.866L136.911 24.8683C137.595 26.6218 138.53 27.5645 139.718 27.6965V28.4036C139.394 28.4978 138.962 28.545 138.422 28.545ZM125.873 22.0118H131.972L129.004 14.6302L125.873 22.0118Z" fill="#514ad7"/>
+          <path d="M158.704 28.545C157.571 28.545 156.545 28.2999 155.628 27.8096C154.71 27.3006 153.963 26.3201 153.387 24.8683L152.767 23.2845H145.588L143.375 28.4318H141.971L149.933 9.76562H151.147L157.193 24.8683C157.877 26.6218 158.812 27.5645 160 27.6965V28.4036C159.676 28.4978 159.244 28.545 158.704 28.545ZM146.155 22.0118H152.254L149.285 14.6302L146.155 22.0118Z" fill="#514ad7"/>
+        </svg>
+        <span class="badge badge-purple">Architecture &amp; Design Specification</span>
+      </div>
+      <h1>Project &amp; Task Management Application — Design Overview</h1>
+      <p style="font-size: 15px; color: var(--text-muted); margin-bottom: 0;">
+        Complete system architecture, technology justification, end-to-end application flows, production SaaS security controls, and engineering trade-offs (Pros &amp; Cons) for the <strong>MyMiTRAA</strong> Jira-like workspace.
+      </p>
+
+      <div class="cover-meta">
+        <div class="meta-pill">
+          <div class="meta-label">Architecture Pattern</div>
+          <div class="meta-val">SSR Modular Monolith</div>
+        </div>
+        <div class="meta-pill">
+          <div class="meta-label">Core Stack</div>
+          <div class="meta-val">FastAPI + Jinja2 + SQLite WAL</div>
+        </div>
+        <div class="meta-pill">
+          <div class="meta-label">HTTP Surface &amp; UI</div>
+          <div class="meta-val">46 Routes &bull; 18 Templates</div>
+        </div>
+        <div class="meta-pill">
+          <div class="meta-label">Verification</div>
+          <div class="meta-val">44 Automated Pytest Cases</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- SECTION 1: EXECUTIVE SUMMARY & YAGNI -->
+    <section id="sec-1" class="doc-section first-section">
+      <div class="section-header">
+        <span class="section-num">1</span>
+        <h2>Executive Summary &amp; YAGNI Design Philosophy</h2>
+      </div>
+      <p>
+        This application is a lightweight, Jira-inspired project and task management SaaS platform designed for a small startup engineering team (<strong>Venkatesh</strong>, <strong>Pritish</strong>, <strong>Jatin</strong>, <strong>Priyanshu</strong>, and <strong>System Admin</strong>). It models real-world Jira workflows—work strategies/OKRs, sprint backlog planning, strict issue hierarchies (<code>Epic</code> &rarr; <code>Story / Task / Bug</code> &rarr; <code>Subtask</code>), daily work logs with remaining-estimate adjustments, and manager dashboards.
+      </p>
+      <h3>How the YAGNI (You Aren't Gonna Need It) Principle Was Enforced</h3>
+      <div class="grid-3">
+        <div class="info-box">
+          <strong>No Premature Microservices</strong>
+          <p style="margin-top: 6px; font-size: 13px;">All domain logic, routing, authentication, and persistence live inside a clean 4-layer modular monolith (<code>app/</code>), eliminating network serialization overhead and distributed state bugs.</p>
+        </div>
+        <div class="info-box">
+          <strong>Zero Frontend Build Chain</strong>
+          <p style="margin-top: 6px; font-size: 13px;">Instead of Node/Webpack/React hydration complexity, server-rendered Jinja2 templates paired with CSS variables and minimal vanilla JS deliver instant page loads and clean modal/dropdown UX.</p>
+        </div>
+        <div class="info-box">
+          <strong>Computed-on-Read Metrics</strong>
+          <p style="margin-top: 6px; font-size: 13px;">Hierarchical rolled-up hours and epic completion percentages are derived on read rather than synced via background message queues or denormalized cache tables.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: TECH STACK & WHY EACH TOOL/COMPONENT WAS USED -->
+    <section id="sec-2" class="doc-section">
+      <div class="section-header">
+        <span class="section-num">2</span>
+        <h2>Tech Stack, Component Inventory &amp; Why Each Tool Was Chosen</h2>
+      </div>
+      <p>
+        Every library and runtime component in <code>requirements.txt</code>, <code>app/</code>, and <code>Dockerfile</code> was selected to maximize reliability, developer velocity, and runtime simplicity.
+      </p>
+
+      <table>
+        <thead>
+          <tr>
+            <th style="width: 17%;">Tool / Component</th>
+            <th style="width: 24%;">Used For Features</th>
+            <th style="width: 37%;">Why It Was Chosen</th>
+            <th style="width: 22%;">Skipped Alternative (YAGNI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Python 3.12+ / 3.14</strong><br><span class="badge badge-purple">Core Runtime</span></td>
+            <td>All backend logic, dataclasses, domain validators, CLI runner (<code>manage.py</code>)</td>
+            <td>Clean standard library (<code>sqlite3</code>, <code>hashlib</code>, <code>hmac</code>, <code>secrets</code>, <code>decimal</code>, <code>datetime</code>) enables zero-bloat crypto, time math, and typing without heavy third-party dependencies.</td>
+            <td>Node.js / Java Spring Boot (heavier boilerplates &amp; dependency trees)</td>
+          </tr>
+          <tr>
+            <td><strong>FastAPI &amp; Starlette</strong><br><span class="badge badge-purple">Web Framework</span></td>
+            <td>46 HTTP routes, <code>Depends()</code> RBAC injection, <code>@app.middleware("http")</code> security headers &amp; CSRF, <code>lifespan</code> DB init</td>
+            <td>Provides declarative form/query validation, clean dependency injection (<code>get_db</code>, <code>require_user</code>, <code>require_admin</code>), and fast routing with minimal code footprint.</td>
+            <td>Django (heavy ORM/admin overhead) or Flask (lacks native typed DI)</td>
+          </tr>
+          <tr>
+            <td><strong>Uvicorn</strong><br><span class="badge badge-purple">ASGI Server</span></td>
+            <td>Serving HTTP requests on port 8000 with WatchFiles auto-reload during development</td>
+            <td>Industry-standard lightweight ASGI server for FastAPI; supports single-command startup via <code>manage.py runserver</code> and production container execution.</td>
+            <td>Gunicorn + Nginx multi-tier setup (unneeded at startup scale)</td>
+          </tr>
+          <tr>
+            <td><strong>Jinja2 SSR</strong><br><span class="badge badge-purple">Template Engine</span></td>
+            <td>18 HTML templates (Issue detail, Kanban board, Backlog, Plans, Reports, Dashboards) &amp; custom <code>jira_time</code> filter</td>
+            <td>Automatic contextual HTML escaping blocks stored/reflected XSS by default; template inheritance (<code>base.html</code>) keeps the shared navbar, project sidebar, and Create modal DRY.</td>
+            <td>React / Vue SPA (requires separate REST API serialization, CORS &amp; bundler)</td>
+          </tr>
+          <tr>
+            <td><strong>Native CSS3 + Vanilla JS</strong><br><span class="badge badge-purple">UI Styling &amp; UX</span></td>
+            <td>MyMiTRAA theme (<code>#514ad7</code>, <code>#6c63ff</code>), collapsible sidebar, tabs, Log Work modal, status &amp; More dropdowns</td>
+            <td>Zero npm/Vite build step. CSS custom properties let us rebrand from Jira blue to MyMiTRAA indigo-violet globally from one file (<code>base.html</code>), while tiny JS functions handle modals &amp; radio toggles.</td>
+            <td>Tailwind CLI / Webpack / TypeScript frontend pipeline</td>
+          </tr>
+          <tr>
+            <td><strong>python-multipart</strong><br><span class="badge badge-purple">Form Parser</span></td>
+            <td>Parsing all HTML <code>POST</code> forms (login, issue create/edit, work logs, comments, sprints, user creation)</td>
+            <td>Required by FastAPI/Starlette <code>Form(...)</code> parameters so standard browser HTML form submissions work cleanly without needing client-side JSON fetch wrappers.</td>
+            <td>Custom JSON AJAX API layer on every form</td>
+          </tr>
+          <tr>
+            <td><strong>SQLite 3 (WAL Mode)</strong><br><span class="badge badge-purple">Database</span></td>
+            <td>7 relational tables, 10 indexes, <code>PRAGMA foreign_keys = ON</code>, atomic <code>BEGIN IMMEDIATE</code> issue numbering locks</td>
+            <td>Zero external database server setup, embedded in-process speed, full ACID transactions, and <code>WAL</code> mode allows concurrent reads alongside serialized issue-number writes.</td>
+            <td>Managed PostgreSQL + SQLAlchemy + Alembic migrations</td>
+          </tr>
+          <tr>
+            <td><strong>Pytest + HTTPX</strong><br><span class="badge badge-purple">Testing</span></td>
+            <td>44 tests across 6 suites covering hierarchy, concurrency, hour rollups, date ranges, RBAC &amp; security</td>
+            <td>FastAPI's <code>TestClient</code> (built on <code>httpx</code>) tests full HTTP cookies, redirects, and 403 permissions in-memory in ~5 seconds without spinning up an external browser.</td>
+            <td>Selenium / Playwright E2E browser grid</td>
+          </tr>
+          <tr>
+            <td><strong>Docker + <code>manage.py</code></strong><br><span class="badge badge-purple">Ops / Packaging</span></td>
+            <td>One-command <code>migrate</code>, <code>seed_demo</code>, <code>runserver</code>, <code>test</code>, and slim container image</td>
+            <td>Gives engineers and CI a single predictable CLI interface and a reproducible <code>python:3.12-slim</code> container build.</td>
+            <td>Kubernetes Helm charts &amp; Terraform (premature for single-node team app)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 3: SYSTEM ARCHITECTURE & CODEBASE STRUCTURE -->
+    <section id="sec-3" class="doc-section">
+      <div class="section-header">
+        <span class="section-num">3</span>
+        <h2>System Architecture &amp; Layer Responsibilities</h2>
+      </div>
+      <p>
+        The backend strictly separates HTTP handling, authentication, business transactions, domain rules, and database initialization so business rules remain testable independently of HTTP routes.
+      </p>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 880 250" width="100%" height="230" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#514ad7"/>
+            </marker>
+          </defs>
+          <!-- Browser -->
+          <rect x="15" y="75" width="135" height="90" rx="8" fill="#f4f3ff" stroke="#514ad7" stroke-width="2"/>
+          <text x="82" y="108" text-anchor="middle" font-size="13" font-weight="700" fill="#1a1a2e">Browser Client</text>
+          <text x="82" y="128" text-anchor="middle" font-size="11" fill="#475569">HTML Forms, Modals</text>
+          <text x="82" y="144" text-anchor="middle" font-size="11" fill="#475569">HttpOnly Cookie</text>
+
+          <line x1="150" y1="120" x2="185" y2="120" stroke="#514ad7" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <!-- Security Middleware -->
+          <rect x="188" y="60" width="155" height="120" rx="8" fill="#ffffff" stroke="#6c63ff" stroke-width="2"/>
+          <text x="265" y="88" text-anchor="middle" font-size="12.5" font-weight="700" fill="#514ad7">Security Middleware</text>
+          <text x="265" y="108" text-anchor="middle" font-size="10.5" fill="#475569">CSRF Origin/Referer</text>
+          <text x="265" y="124" text-anchor="middle" font-size="10.5" fill="#475569">Security Headers</text>
+          <text x="265" y="140" text-anchor="middle" font-size="10.5" fill="#475569">IP Login Rate Limit</text>
+          <text x="265" y="156" text-anchor="middle" font-size="10.5" fill="#475569">safe_redirect_url()</text>
+
+          <line x1="343" y1="120" x2="378" y2="120" stroke="#514ad7" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <!-- FastAPI Routes + RBAC -->
+          <rect x="381" y="45" width="160" height="150" rx="8" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
+          <text x="461" y="72" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1a1a2e">FastAPI Controllers</text>
+          <text x="461" y="90" text-anchor="middle" font-size="10.5" fill="#475569">(app/main.py — 46 routes)</text>
+          <rect x="396" y="102" width="130" height="24" rx="4" fill="#f1f5f9"/>
+          <text x="461" y="118" text-anchor="middle" font-size="10.5" font-weight="600" fill="#334155">Depends(require_user)</text>
+          <rect x="396" y="132" width="130" height="24" rx="4" fill="#f1f5f9"/>
+          <text x="461" y="148" text-anchor="middle" font-size="10.5" font-weight="600" fill="#334155">Depends(require_admin)</text>
+          <text x="461" y="178" text-anchor="middle" font-size="10.5" fill="#514ad7">Jinja2 SSR Rendering</text>
+
+          <line x1="541" y1="120" x2="576" y2="120" stroke="#514ad7" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <!-- Services & Models -->
+          <rect x="579" y="45" width="145" height="150" rx="8" fill="#ffffff" stroke="#334155" stroke-width="1.8"/>
+          <text x="651" y="72" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1a1a2e">Services &amp; Domain</text>
+          <text x="651" y="92" text-anchor="middle" font-size="10.5" fill="#475569">app/services.py</text>
+          <text x="651" y="108" text-anchor="middle" font-size="10.5" fill="#475569">app/models.py</text>
+          <text x="651" y="124" text-anchor="middle" font-size="10.5" fill="#475569">app/auth.py</text>
+          <text x="651" y="146" text-anchor="middle" font-size="10" fill="#006644">Hierarchy Validation</text>
+          <text x="651" y="162" text-anchor="middle" font-size="10" fill="#006644">Jira Time Parser</text>
+          <text x="651" y="178" text-anchor="middle" font-size="10" fill="#006644">Hour Rollups &amp; Estimates</text>
+
+          <line x1="724" y1="120" x2="758" y2="120" stroke="#514ad7" stroke-width="2" marker-end="url(#arrow)"/>
+
+          <!-- SQLite -->
+          <rect x="761" y="70" width="105" height="100" rx="8" fill="#f8fafc" stroke="#0f172a" stroke-width="2"/>
+          <text x="813" y="105" text-anchor="middle" font-size="13" font-weight="700" fill="#0f172a">SQLite 3</text>
+          <text x="813" y="124" text-anchor="middle" font-size="10.5" fill="#475569">tracker.db</text>
+          <text x="813" y="140" text-anchor="middle" font-size="10" fill="#475569">WAL + FK ON</text>
+          <text x="813" y="155" text-anchor="middle" font-size="10" fill="#475569">7 Tables</text>
+        </svg>
+        <div class="diagram-caption">Figure 1: Request Lifecycle &amp; 4-Layer Modular Monolith Architecture</div>
+      </div>
+
+      <h3>Module Breakdown</h3>
+      <table>
+        <thead>
+          <tr><th>File / Directory</th><th>Primary Responsibility</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>manage.py</code></td><td>Unified CLI wrapper supporting <code>migrate</code>, <code>seed_demo [--force]</code>, <code>runserver [port]</code>, and <code>test</code>.</td></tr>
+          <tr><td><code>app/config.py</code></td><td>Loads <code>DATABASE_URL</code>, <code>SECRET_KEY</code>, <code>DEBUG</code>, and resolves <code>BASE_DIR</code> paths cleanly.</td></tr>
+          <tr><td><code>app/db.py</code></td><td>Creates SQLite connections (<code>WAL</code>, <code>foreign_keys=ON</code>, <code>isolation_level=None</code>) and runs idempotent schema migrations via <code>init_db()</code>.</td></tr>
+          <tr><td><code>app/models.py</code></td><td>Defines dataclasses (<code>User</code>, <code>Project</code>, <code>Issue</code>, <code>WorkLog</code>, <code>Comment</code>, <code>Sprint</code>, <code>Strategy</code>), regex/domain validation, Jira duration parsing (<code>1w=40h, 1d=8h</code>), and recursive rollup math.</td></tr>
+          <tr><td><code>app/auth.py</code></td><td><code>PBKDF2-HMAC-SHA256</code> hashing (100k iterations), HMAC-SHA256 expiring session tokens (7-day TTL), and case-insensitive username/email lookup.</td></tr>
+          <tr><td><code>app/services.py</code></td><td>Transactional CRUD operations including <code>BEGIN IMMEDIATE</code> issue numbering locks, 4-mode work log estimate updates, and sprint state transitions.</td></tr>
+          <tr><td><code>app/main.py</code></td><td>FastAPI app instance, HTTP security middleware, RBAC dependencies, 46 GET/POST route handlers, and shared template rendering helper.</td></tr>
+          <tr><td><code>app/seed.py</code></td><td>Seeds users (<code>admin</code>, <code>venkatesh</code>, <code>pritish</code>, <code>jatin</code>, <code>priyanshu</code>), projects (<code>WEB</code>, <code>OPS</code>, <code>ENTLP</code>), sprints, issue <code>ENTLP-8455</code>, work logs, comments, and strategies.</td></tr>
+          <tr><td><code>app/templates/</code></td><td>18 Jinja2 templates grouped by domain: <code>auth/</code>, <code>projects/</code> (with <code>partials/board_card.html</code>), <code>issues/</code>, <code>my_work/</code>, <code>dashboard/</code>, and <code>admin/</code>.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 4: DATABASE DESIGN & SCHEMA -->
+    <section id="sec-4" class="doc-section">
+      <div class="section-header">
+        <span class="section-num">4</span>
+        <h2>Database Schema &amp; Entity Relationships</h2>
+      </div>
+      <p>
+        Persisted in SQLite (<code>tracker.db</code>) with <strong>7 relational tables</strong> and <strong>10 performance indexes</strong>. Referential integrity is enforced at the database engine level via <code>PRAGMA foreign_keys = ON</code> using <code>ON DELETE CASCADE</code> for child records and <code>ON DELETE SET NULL</code> / <code>RESTRICT</code> for ownership fields.
+      </p>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 880 270" width="100%" height="245" xmlns="http://www.w3.org/2000/svg">
+          <!-- PROJECTS -->
+          <rect x="20" y="20" width="175" height="95" rx="6" fill="#ffffff" stroke="#514ad7" stroke-width="2"/>
+          <rect x="20" y="20" width="175" height="24" rx="4" fill="#514ad7"/>
+          <text x="107" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">projects</text>
+          <text x="30" y="60" font-size="11" fill="#1e293b">PK id, key (2-5 chars)</text>
+          <text x="30" y="76" font-size="11" fill="#1e293b">name, is_archived</text>
+          <text x="30" y="92" font-size="11" fill="#514ad7" font-weight="600">next_issue_number (atomic)</text>
+
+          <!-- SPRINTS -->
+          <rect x="20" y="150" width="175" height="95" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.6"/>
+          <rect x="20" y="150" width="175" height="24" rx="4" fill="#334155"/>
+          <text x="107" y="166" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">sprints</text>
+          <text x="30" y="190" font-size="11" fill="#1e293b">PK id, FK project_id</text>
+          <text x="30" y="206" font-size="11" fill="#1e293b">name, goal, start/end</text>
+          <text x="30" y="222" font-size="11" fill="#1e293b">is_active, is_completed</text>
+
+          <!-- ISSUES -->
+          <rect x="270" y="30" width="235" height="195" rx="6" fill="#f4f3ff" stroke="#514ad7" stroke-width="2.2"/>
+          <rect x="270" y="30" width="235" height="26" rx="4" fill="#514ad7"/>
+          <text x="387" y="47" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">issues (Core Entity)</text>
+          <text x="282" y="72" font-size="11" fill="#1e293b">PK id, UNIQUE(project_id, number)</text>
+          <text x="282" y="88" font-size="11" fill="#1e293b">FK project_id, FK sprint_id</text>
+          <text x="282" y="104" font-size="11" fill="#514ad7" font-weight="600">FK parent_id (self-ref hierarchy)</text>
+          <text x="282" y="120" font-size="11" fill="#1e293b">type: epic|story|task|bug|subtask</text>
+          <text x="282" y="136" font-size="11" fill="#1e293b">status, priority, resolution</text>
+          <text x="282" y="152" font-size="11" fill="#1e293b">FK assignee_id, FK reporter_id</text>
+          <text x="282" y="168" font-size="11" fill="#1e293b">estimate_hours, remaining_hours</text>
+          <text x="282" y="184" font-size="11" fill="#1e293b">labels, fix_version, component</text>
+          <text x="282" y="200" font-size="11" fill="#1e293b">votes, watchers, due_date</text>
+
+          <!-- USERS -->
+          <rect x="610" y="20" width="240" height="90" rx="6" fill="#ffffff" stroke="#006644" stroke-width="1.8"/>
+          <rect x="610" y="20" width="240" height="24" rx="4" fill="#00875a"/>
+          <text x="730" y="36" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">users</text>
+          <text x="622" y="60" font-size="11" fill="#1e293b">PK id, username (UNIQUE), email</text>
+          <text x="622" y="76" font-size="11" fill="#1e293b">password_hash (PBKDF2-SHA256)</text>
+          <text x="622" y="92" font-size="11" fill="#1e293b">full_name, is_staff (Admin flag)</text>
+
+          <!-- WORK_LOGS -->
+          <rect x="610" y="124" width="240" height="65" rx="6" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+          <rect x="610" y="124" width="240" height="22" rx="4" fill="#334155"/>
+          <text x="730" y="139" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff">work_logs</text>
+          <text x="622" y="162" font-size="11" fill="#1e293b">PK id, FK issue_id, FK user_id</text>
+          <text x="622" y="178" font-size="11" fill="#1e293b">date (YYYY-MM-DD), hours, note</text>
+
+          <!-- COMMENTS & STRATEGIES -->
+          <rect x="610" y="202" width="115" height="55" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.4"/>
+          <text x="667" y="220" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">comments</text>
+          <text x="620" y="238" font-size="10" fill="#475569">issue_id, user_id</text>
+          <text x="620" y="250" font-size="10" fill="#475569">body, timestamps</text>
+
+          <rect x="735" y="202" width="115" height="55" rx="6" fill="#ffffff" stroke="#475569" stroke-width="1.4"/>
+          <text x="792" y="220" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">strategies</text>
+          <text x="745" y="238" font-size="10" fill="#475569">project_id, quarter</text>
+          <text x="745" y="250" font-size="10" fill="#475569">title, owner_id</text>
+
+          <!-- Connectors -->
+          <line x1="107" y1="115" x2="107" y2="150" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="195" y1="70" x2="270" y2="70" stroke="#514ad7" stroke-width="1.8"/>
+          <line x1="195" y1="195" x2="270" y2="130" stroke="#64748b" stroke-width="1.5"/>
+          <line x1="505" y1="68" x2="610" y2="68" stroke="#00875a" stroke-width="1.6"/>
+          <line x1="505" y1="155" x2="610" y2="155" stroke="#334155" stroke-width="1.6"/>
+          <line x1="505" y1="195" x2="610" y2="225" stroke="#475569" stroke-width="1.4"/>
+        </svg>
+        <div class="diagram-caption">Figure 2: Relational Entity Diagram (7 SQLite Tables with Foreign-Key Constraints)</div>
+      </div>
+
+      <ul>
+        <li><strong>Atomic Key Generation:</strong> <code>UNIQUE(project_id, number)</code> paired with <code>BEGIN IMMEDIATE</code> locks guarantees sequential keys (<code>ENTLP-8455</code>, <code>WEB-1</code>) under concurrency.</li>
+        <li><strong>Idempotent Migrations:</strong> <code>init_db()</code> safely creates missing tables and runs non-destructive <code>ALTER TABLE issues ADD COLUMN ...</code> upgrades when older DB files are loaded.</li>
+      </ul>
+    </section>
+
+    <!-- SECTION 5: COMPLETE APPLICATION FLOW -->
+    <section id="sec-5" class="doc-section">
+      <div class="section-header">
+        <span class="section-num">5</span>
+        <h2>Complete End-to-End Application Flows</h2>
+      </div>
+
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 880 120" width="100%" height="110" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#514ad7"/>
+            </marker>
+          </defs>
+          <rect x="10" y="25" width="120" height="65" rx="8" fill="#f4f3ff" stroke="#514ad7" stroke-width="1.8"/>
+          <text x="70" y="53" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">1. Auth &amp; RBAC</text>
+          <text x="70" y="70" text-anchor="middle" font-size="10" fill="#475569">/login &rarr; Session</text>
+          <line x1="130" y1="57" x2="154" y2="57" stroke="#514ad7" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="157" y="25" width="130" height="65" rx="8" fill="#ffffff" stroke="#514ad7" stroke-width="1.8"/>
+          <text x="222" y="53" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">2. Strategy &amp; Plans</text>
+          <text x="222" y="70" text-anchor="middle" font-size="10" fill="#475569">/plans &rarr; Epics</text>
+          <line x1="287" y1="57" x2="311" y2="57" stroke="#514ad7" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="314" y="25" width="135" height="65" rx="8" fill="#ffffff" stroke="#514ad7" stroke-width="1.8"/>
+          <text x="381" y="53" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">3. Backlog &amp; Sprint</text>
+          <text x="381" y="70" text-anchor="middle" font-size="10" fill="#475569">Start/Assign Sprint</text>
+          <line x1="449" y1="57" x2="473" y2="57" stroke="#514ad7" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="476" y="25" width="135" height="65" rx="8" fill="#ffffff" stroke="#514ad7" stroke-width="1.8"/>
+          <text x="543" y="53" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">4. Board &amp; Issue</text>
+          <text x="543" y="70" text-anchor="middle" font-size="10" fill="#475569">Workflow Transitions</text>
+          <line x1="611" y1="57" x2="635" y2="57" stroke="#514ad7" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="638" y="25" width="115" height="65" rx="8" fill="#ffffff" stroke="#00875a" stroke-width="1.8"/>
+          <text x="695" y="53" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">5. Log Work</text>
+          <text x="695" y="70" text-anchor="middle" font-size="10" fill="#475569">Est. Adjust &amp; Rollup</text>
+          <line x1="753" y1="57" x2="777" y2="57" stroke="#514ad7" stroke-width="2" marker-end="url(#arr2)"/>
+
+          <rect x="780" y="25" width="90" height="65" rx="8" fill="#f4f3ff" stroke="#514ad7" stroke-width="1.8"/>
+          <text x="825" y="53" text-anchor="middle" font-size="11.5" font-weight="700" fill="#1a1a2e">6. Reports</text>
+          <text x="825" y="70" text-anchor="middle" font-size="10" fill="#475569">Dashboards</text>
+        </svg>
+        <div class="diagram-caption">Figure 3: Core Startup Workflow From Authentication to Reporting</div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-badge">1</div>
+        <div>
+          <strong>Authentication &amp; Session Establishment (<code>GET/POST /login</code>, <code>/logout</code>)</strong><br>
+          Unauthenticated visitors at <code>/</code> redirect to <code>/login</code>. On submission, <code>login_post</code> enforces per-IP brute-force rate limiting (max 10 failures / 5 min), checks <code>username</code> or <code>email</code> case-insensitively in SQLite, verifies the <code>PBKDF2-HMAC-SHA256</code> hash, signs a 7-day <code>session_user</code> cookie (<code>HttpOnly</code>, <code>SameSite=Lax</code>), and redirects strictly to validated internal paths via <code>safe_redirect_url()</code>.
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-badge">2</div>
+        <div>
+          <strong>Strategy &amp; Project Setup (<code>/plans</code>, <code>/projects</code>, <code>/projects/new</code>)</strong><br>
+          Admins create/archive projects with 2–5 uppercase keys (e.g., <code>ENTLP</code>, <code>WEB</code>, <code>OPS</code>). Team members define quarterly strategy goals/OKRs on <code>/plans</code> and monitor aligned Epics with live completion percentages derived from child issues.
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-badge">3</div>
+        <div>
+          <strong>Issue Creation &amp; Hierarchy Validation (<code>/issues/create-global</code>, <code>/projects/{id}/issues/new</code>)</strong><br>
+          From the top navbar's global <strong>Create</strong> modal or project board, users create Epics, Stories, Tasks, Bugs, or Subtasks. <code>validate_hierarchy()</code> strictly enforces: Epics cannot have parents; Stories/Tasks/Bugs may only have an Epic parent in the same project; Subtasks must have a Story, Task, or Bug parent and cannot have children. <code>BEGIN IMMEDIATE</code> guarantees atomic issue key numbering.
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-badge">4</div>
+        <div>
+          <strong>Sprint Backlog Planning &amp; Active Board Execution (<code>/projects/{id}/backlog</code>, <code>/board</code>, <code>/list</code>)</strong><br>
+          Teams create sprints, move backlog items into sprints, start or complete sprints, and execute work on the 4-column Active Sprints Kanban board (<code>To Do / Open</code>, <code>In Progress</code>, <code>Review</code>, <code>Done / Resolved</code>) or dense List view with 5 synchronized filters (search, type, assignee, status, epic) plus global <code>/search</code> (direct jump on keys like <code>ENTLP-8455</code>).
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-badge">5</div>
+        <div>
+          <strong>Issue Detail, Workflow Transitions &amp; Log Work Modal (<code>/issues/{id}</code>)</strong><br>
+          The primary Jira issue workspace exposes: (a) Status workflow transitions (<code>Start Progress</code>, <code>Resolve Issue</code>, <code>Close Issue</code>, <code>Review Issue</code>) that automatically update <code>resolution</code>; (b) <code>More &dtrif;</code> menu actions (Log work, Vote, Watch, Create sub-task, Delete); (c) Comments &amp; Activity tabs; and (d) the <strong>Log Work</strong> modal supporting Jira duration syntax (<code>3w 4d 12h</code>) and 4 remaining-estimate adjustment modes (<code>Adjust automatically</code>, <code>Use existing</code>, <code>Set to</code>, <code>Reduce by</code>), with recursive hour rollups to parent Stories/Epics.
+        </div>
+      </div>
+
+      <div class="flow-step">
+        <div class="flow-badge">6</div>
+        <div>
+          <strong>Personal Work Tracking, Releases, Reports &amp; Manager Dashboard</strong><br>
+          Team members track weekly logged hours and assigned open items on <code>/my-work</code>. Project views track <code>/releases</code> (by <code>fix_version</code> e.g. <code>cMLC_4.6.0</code>), <code>/components</code>, and <code>/reports</code>. Admins access <code>/dashboard</code> and <code>/dashboard/user/{id}</code> for date-range team hours, overdue items, unassigned triage, and user provisioning (<code>/admin/users</code>).
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 6: SAAS SECURITY CONTROLS -->
+    <section id="sec-6" class="doc-section">
+      <div class="section-header">
+        <span class="section-num">6</span>
+        <h2>Production SaaS Security Architecture</h2>
+      </div>
+      <p>
+        Built-in defensive layers protect authentication, state transitions, and user-generated content without external security proxies:
+      </p>
+      <table>
+        <thead>
+          <tr><th>Security Domain</th><th>Implemented Mechanism</th><th>Location</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Credential Storage</strong></td>
+            <td><code>PBKDF2-HMAC-SHA256</code> (100,000 iterations + 16-byte random salt) verified in constant time via <code>hmac.compare_digest()</code>.</td>
+            <td><code>app/auth.py</code></td>
+          </tr>
+          <tr>
+            <td><strong>Session Integrity &amp; Expiry</strong></td>
+            <td>HMAC-SHA256 signed <code>session_user</code> cookies with 7-day TTL, <code>HttpOnly=True</code>, <code>SameSite=Lax</code>, and <code>Secure=True</code> on HTTPS.</td>
+            <td><code>app/auth.py</code>, <code>app/main.py</code></td>
+          </tr>
+          <tr>
+            <td><strong>CSRF Protection</strong></td>
+            <td><code>security_middleware</code> validates <code>Origin</code> and <code>Referer</code> headers against <code>Host</code> on all <code>POST</code>/<code>PUT</code>/<code>DELETE</code>/<code>PATCH</code> calls.</td>
+            <td><code>app/main.py</code></td>
+          </tr>
+          <tr>
+            <td><strong>HTTP Security Headers</strong></td>
+            <td>Injects <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, <code>Referrer-Policy</code>, and <code>X-XSS-Protection</code> on every response.</td>
+            <td><code>app/main.py</code></td>
+          </tr>
+          <tr>
+            <td><strong>Open Redirect Defense</strong></td>
+            <td><code>safe_redirect_url()</code> rejects external hosts, protocol-relative URLs (<code>//evil.com</code>), backslashes, and <code>javascript:</code> URIs.</td>
+            <td><code>app/main.py</code></td>
+          </tr>
+          <tr>
+            <td><strong>Brute-Force Throttling</strong></td>
+            <td>Per-IP login failure tracking blocks excessive login attempts after 10 failures within a 5-minute sliding window.</td>
+            <td><code>app/main.py</code></td>
+          </tr>
+          <tr>
+            <td><strong>RBAC &amp; Record Ownership</strong></td>
+            <td><code>require_admin</code> gates project creation/editing, issue deletion, user admin, and Team Dashboard; members can only edit/delete their own work logs &amp; comments.</td>
+            <td><code>app/main.py</code></td>
+          </tr>
+          <tr>
+            <td><strong>SQLi &amp; XSS Prevention</strong></td>
+            <td>100% parameterized SQLite queries (<code>?</code> placeholders) and strict Jinja2 contextual auto-escaping (zero <code>|safe</code> bypasses).</td>
+            <td><code>app/services.py</code>, <code>app/templates/</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 7: PROS & CONS ANALYSIS -->
+    <section id="sec-7" class="doc-section">
+      <div class="section-header">
+        <span class="section-num">7</span>
+        <h2>Engineering Trade-Offs: Pros &amp; Cons</h2>
+      </div>
+      <p>
+        Every architectural choice involves deliberate trade-offs tailored to a small startup team. Below is an objective evaluation of the current design and clear triggers for future scaling.
+      </p>
+
+      <div class="grid-2">
+        <div class="info-box pro">
+          <h3 style="margin-top: 0; color: #006644;">&#10004; Strengths / Pros</h3>
+          <ul>
+            <li><strong>Zero Operational Overhead:</strong> Single Python process + single SQLite file (<code>tracker.db</code>) deploys anywhere in seconds with no separate DB cluster or Redis dependency.</li>
+            <li><strong>High Developer Velocity:</strong> SSR templates + modular services mean adding a new field or view touches only 2–3 files without REST DTO boilerplate or frontend build failures.</li>
+            <li><strong>Data Integrity Guarantees:</strong> Atomic <code>BEGIN IMMEDIATE</code> issue numbering and strict domain hierarchy guards eliminate race-condition key collisions and orphan subtasks.</li>
+            <li><strong>Zero Stale Aggregations:</strong> Computing hour rollups and epic completion live from <code>work_logs</code> ensures parent/epic numbers are always 100% consistent with edits or deletions.</li>
+            <li><strong>Strong Built-in Security Baseline:</strong> Expiring HMAC sessions, PBKDF2 hashing, CSRF Origin checking, open-redirect sanitization, RBAC, and security headers are active out of the box.</li>
+            <li><strong>Fast Automated Verification:</strong> The 44-test Pytest suite runs end-to-end HTTP + DB checks in under 7 seconds.</li>
+          </ul>
+        </div>
+
+        <div class="info-box con">
+          <h3 style="margin-top: 0; color: #991b1b;">&#9888; Limitations / Cons</h3>
+          <ul>
+            <li><strong>Single-Node Write Concurrency (SQLite):</strong> SQLite serializes writes; fine for 5–50 startup users, but high concurrent write throughput or multi-replica horizontal scaling requires PostgreSQL.</li>
+            <li><strong>In-Memory Rate Limiter:</strong> <code>_login_failures</code> is stored per-process in memory; restarts clear counters and multiple worker processes wouldn't share lockouts without Redis.</li>
+            <li><strong>Full-Page Reload UX:</strong> Without an SPA or WebSockets, board status updates and comment submissions trigger HTTP <code>303</code> page reloads rather than real-time live board updates across users.</li>
+            <li><strong>No File Blob Storage Yet:</strong> Attachment drop zones in the UI capture metadata/UX workflows, whereas enterprise file attachments would need S3/object storage + virus scanning.</li>
+            <li><strong>Recursive Rollups at Large Scale:</strong> Computed-on-read tree queries are instant for hundreds of issues, but deep hierarchies with 100k+ logs would eventually benefit from materialized summary caches.</li>
+            <li><strong>Demo Cookie Fallback &amp; Secret Key Default:</strong> Production deployment must set a strong <code>SECRET_KEY</code> environment variable and run behind HTTPS TLS termination.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h3>Recommended Production Scaling Path (When Growth Demands It)</h3>
+      <table>
+        <thead>
+          <tr><th>Growth Trigger</th><th>Current Approach</th><th>Next Incremental Upgrade</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>&gt; 50 concurrent writers / multi-server replicas</td><td>Embedded SQLite (WAL)</td><td>Switch <code>DATABASE_URL</code> to PostgreSQL with connection pooling + Alembic migrations</td></tr>
+          <tr><td>Multi-worker Uvicorn / Load Balanced nodes</td><td>In-memory <code>_login_failures</code></td><td>Move rate-limiting counters to Redis + deploy behind Nginx/Cloudflare TLS</td></tr>
+          <tr><td>Enterprise compliance / SSO</td><td>PBKDF2 local accounts + RBAC</td><td>Add OIDC / Google Workspace SSO + immutable <code>audit_logs</code> table for issue history</td></tr>
+          <tr><td>Binary file attachments</td><td>UI drop zone / workflow placeholder</td><td>Presigned S3 / object storage upload endpoints with MIME &amp; size validation</td></tr>
+        </tbody>
+      </table>
+
+      <div style="margin-top: 20px; padding-top: 12px; border-top: 1px solid #e2e8f0; font-size: 12px; color: var(--text-muted); display: flex; justify-content: space-between; flex-wrap: wrap;">
+        <span>Generated for <strong>MyMiTRAA</strong> Project &amp; Task Management Workspace</span>
+        <span>Tip: Click <strong>Download / Save as PDF</strong> or press <code>Ctrl + P</code> &rarr; <em>Save as PDF</em></span>
+      </div>
+    </section>
+
+  </div>
+</body>
+</html>
