@@ -65,19 +65,27 @@ def verify_session(cookie_value: str) -> Optional[int]:
                 return None
     return None
 
+def _row_to_user(row: sqlite3.Row) -> User:
+    row_dict = dict(row)
+    return User(
+        id=row_dict["id"],
+        username=row_dict["username"],
+        password_hash=row_dict["password_hash"],
+        email=row_dict["email"],
+        full_name=row_dict["full_name"],
+        is_staff=bool(row_dict["is_staff"]),
+        is_active=bool(row_dict.get("is_active", 1)),
+        created_at=row_dict["created_at"]
+    )
+
 def get_user_by_id(conn: sqlite3.Connection, user_id: int) -> Optional[User]:
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     if not row:
         return None
-    return User(
-        id=row["id"],
-        username=row["username"],
-        password_hash=row["password_hash"],
-        email=row["email"],
-        full_name=row["full_name"],
-        is_staff=bool(row["is_staff"]),
-        created_at=row["created_at"]
-    )
+    user = _row_to_user(row)
+    if not user.is_active:
+        return None
+    return user
 
 def authenticate_user(conn: sqlite3.Connection, username: str, password: str) -> Optional[User]:
     identifier = username.strip()
@@ -89,14 +97,9 @@ def authenticate_user(conn: sqlite3.Connection, username: str, password: str) ->
     ).fetchone()
     if not row:
         return None
-    if verify_password(password, row["password_hash"]):
-        return User(
-            id=row["id"],
-            username=row["username"],
-            password_hash=row["password_hash"],
-            email=row["email"],
-            full_name=row["full_name"],
-            is_staff=bool(row["is_staff"]),
-            created_at=row["created_at"]
-        )
+    user = _row_to_user(row)
+    if not user.is_active:
+        return None
+    if verify_password(password, user.password_hash):
+        return user
     return None

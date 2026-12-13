@@ -9,7 +9,7 @@ def main():
     os.chdir(base_dir)
 
     if len(sys.argv) < 2:
-        print("Usage: python manage.py [seed_demo|runserver|test|migrate]")
+        print("Usage: python manage.py [seed_demo|reset_live|create_admin|runserver|test|migrate]")
         sys.exit(1)
 
     command = sys.argv[1]
@@ -18,6 +18,62 @@ def main():
         from app.seed import seed_demo_data
         force = "--force" in sys.argv or "-f" in sys.argv
         seed_demo_data(force=force)
+    elif command == "reset_live":
+        import secrets
+        from app.db import init_db, get_connection
+        from app.auth import hash_password
+        init_db()
+        conn = get_connection()
+        try:
+            conn.execute("DELETE FROM work_logs")
+            conn.execute("DELETE FROM comments")
+            conn.execute("DELETE FROM strategies")
+            conn.execute("DELETE FROM issues")
+            conn.execute("DELETE FROM sprints")
+            conn.execute("DELETE FROM projects")
+            conn.execute("DELETE FROM users")
+            uname = os.environ.get("ADMIN_BOOTSTRAP_USERNAME", "admin").strip().lower() or "admin"
+            email = os.environ.get("ADMIN_BOOTSTRAP_EMAIL", "admin@mymitraa.com").strip()
+            pwd = os.environ.get("ADMIN_BOOTSTRAP_PASSWORD", "").strip()
+            if not pwd or pwd.startswith("CHANGE_ME"):
+                pwd = secrets.token_urlsafe(12)
+            conn.execute(
+                "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_active) VALUES (?, ?, ?, ?, 1, 1)",
+                (uname, hash_password(pwd), email, "System Admin")
+            )
+            print("Database reset to clean LIVE state (all demo projects, issues, logs, and demo users removed).")
+            print(f"Bootstrap Admin created -> username: {uname} | email: {email} | password: {pwd}")
+        finally:
+            conn.close()
+    elif command == "create_admin":
+        import getpass
+        from app.db import init_db, get_connection
+        from app.auth import hash_password
+        init_db()
+        uname = input("Admin username [admin]: ").strip().lower() or "admin"
+        email = input("Admin email [admin@mymitraa.com]: ").strip() or "admin@mymitraa.com"
+        full_name = input("Full name [System Admin]: ").strip() or "System Admin"
+        pwd = getpass.getpass("Password (min 8 chars): ")
+        if len(pwd) < 8:
+            print("Error: Password must be at least 8 characters.")
+            sys.exit(1)
+        conn = get_connection()
+        try:
+            existing = conn.execute("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", (uname,)).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE users SET password_hash = ?, email = ?, full_name = ?, is_staff = 1, is_active = 1 WHERE id = ?",
+                    (hash_password(pwd), email, full_name, existing["id"])
+                )
+                print(f"Updated admin user '{uname}'.")
+            else:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_active) VALUES (?, ?, ?, ?, 1, 1)",
+                    (uname, hash_password(pwd), email, full_name)
+                )
+                print(f"Created admin user '{uname}'.")
+        finally:
+            conn.close()
     elif command == "migrate":
         from app.db import init_db
         init_db()

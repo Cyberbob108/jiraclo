@@ -1,6 +1,6 @@
 # Hostinger KVM VPS Deployment Guide — MyMiTRAA Project & Task Tracker (`jiraclo`)
 
-This guide mirrors the exact Docker + Nginx setup used for the **My MiTRAA Live Quiz MVP**, tailored for a Hostinger KVM VPS (Ubuntu 22.04 / 24.04).
+This guide mirrors the exact Docker + Nginx setup used for the **My MiTRAA Live Quiz MVP**, tailored for a live production Hostinger KVM VPS (Ubuntu 22.04 / 24.04) with **zero demo data**.
 
 ---
 
@@ -25,16 +25,17 @@ ufw allow 443/tcp    # Production HTTPS
 
 ---
 
-## 2. Quick Deploy (HTTP on Port 8080 — 2 Minutes)
+## 2. Quick Live Deploy (HTTP on Port 8080 — 2 Minutes)
 
 ```bash
 # 1. Clone repository
 git clone https://github.com/Cyberbob108/jiraclo.git
 cd jiraclo
 
-# 2. Create .env and generate a strong 64-char SECRET_KEY
+# 2. Create .env with strong SECRET_KEY and initial Admin password
 cp .env.example .env
 sed -i "s/CHANGE_ME_GENERATE_AT_LEAST_32_CHARS_HEX_SECRET/$(openssl rand -hex 32)/" .env
+nano .env   # Set ADMIN_BOOTSTRAP_PASSWORD to your chosen strong Admin password
 
 # 3. Build and start app + Nginx reverse proxy
 docker compose up -d --build
@@ -45,10 +46,7 @@ docker compose logs --tail=20 app
 curl -s http://127.0.0.1:8080/health
 ```
 
-Open **`http://<YOUR_VPS_IP>:8080`** in your browser.
-
-> **Demo Accounts** (password: `password123`, rotate in `/admin/users` for production):
-> `admin` (System Admin), `venkatesh`, `pritish`, `jatin`, `priyanshu`
+Open **`http://<YOUR_VPS_IP>:8080`**, sign in as `admin` with your `ADMIN_BOOTSTRAP_PASSWORD`, and add your real team members in **User Management** (`/admin/users`) and real projects in **Projects** (`/projects/new`).
 
 ---
 

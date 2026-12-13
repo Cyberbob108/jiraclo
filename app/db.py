@@ -40,6 +40,7 @@ def init_db(db_path: Path | str | None = None) -> None:
             email TEXT DEFAULT '',
             full_name TEXT DEFAULT '',
             is_staff INTEGER NOT NULL DEFAULT 0,
+            is_active INTEGER NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
@@ -151,6 +152,11 @@ def init_db(db_path: Path | str | None = None) -> None:
                 conn.execute(f"ALTER TABLE issues ADD COLUMN {col_name} {col_type};")
             except sqlite3.OperationalError:
                 pass  # column already exists
+
+        try:
+            conn.execute("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;")
+        except sqlite3.OperationalError:
+            pass
 
         try:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_issues_sprint ON issues(sprint_id);")

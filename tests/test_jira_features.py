@@ -210,5 +210,54 @@ def test_health_and_project_module_routes(auth_client_admin, db_conn):
         r = auth_client_admin.get(path)
         assert r.status_code == 200, f"Expected 200 on {path}, got {r.status_code}"
 
+def test_live_login_hides_demo_credentials(client):
+    # Login page in non-debug mode must not expose demo credentials
+    login_page = client.get("/login")
+    assert login_page.status_code == 200
+    assert "Demo Credentials" not in login_page.text
+    assert "fillDemoLogin" not in login_page.text
+
+def test_user_password_lifecycle_and_disable(auth_client_admin, db_conn):
+    from app.auth import authenticate_user, get_user_by_id
+
+    # 1. Admin resets Alice's password (user id 2)
+    r_short = auth_client_admin.post("/admin/users/2/reset-password", data={"new_password": "short"})
+    assert r_short.status_code == 303
+    assert "at+least+8+characters" in r_short.headers["location"]
+
+    r_ok = auth_client_admin.post("/admin/users/2/reset-password", data={"new_password": "NewStrongPassword99"})
+    assert r_ok.status_code == 303
+    assert authenticate_user(db_conn, "alice", "NewStrongPassword99") is not None
+    assert authenticate_user(db_conn, "alice", "password123") is None
+
+    # 3. Admin disables Alice -> auth and session lookup immediately reject her
+    r_dis = auth_client_admin.post("/admin/users/2/toggle-active")
+    assert r_dis.status_code == 303
+    assert authenticate_user(db_conn, "alice", "NewStrongPassword99") is None
+    assert get_user_by_id(db_conn, 2) is None
+
+    # Re-enable Alice
+    r_en = auth_client_admin.post("/admin/users/2/toggle-active")
+    assert r_en.status_code == 303
+    assert authenticate_user(db_conn, "alice", "NewStrongPassword99") is not None
+
+    # 4. Self-service password change (Admin id 1)
+    cp_bad = auth_client_admin.post("/account/password", data={
+        "current_password": "wrong",
+        "new_password": "BrandNewPassword123",
+        "confirm_password": "BrandNewPassword123"
+    })
+    assert cp_bad.status_code == 200
+    assert "Current password is incorrect" in cp_bad.text
+
+    cp_ok = auth_client_admin.post("/account/password", data={
+        "current_password": "password123",
+        "new_password": "BrandNewPassword123",
+        "confirm_password": "BrandNewPassword123"
+    })
+    assert cp_ok.status_code == 303
+    assert authenticate_user(db_conn, "admin", "BrandNewPassword123") is not None
+
+
 
 

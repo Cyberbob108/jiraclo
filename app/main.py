@@ -8,11 +8,14 @@ from fastapi import FastAPI, Request, Response, Form, Depends, HTTPException, Qu
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 
-from app.config import BASE_DIR, DEBUG, COOKIE_SECURE, SEED_DEMO_ON_STARTUP
+from app.config import (
+    BASE_DIR, DEBUG, COOKIE_SECURE, SEED_DEMO_ON_STARTUP,
+    ADMIN_BOOTSTRAP_USERNAME, ADMIN_BOOTSTRAP_EMAIL, ADMIN_BOOTSTRAP_PASSWORD
+)
 from app.db import get_connection, init_db
 from app.auth import (
     sign_session, verify_session, authenticate_user,
-    get_user_by_id, hash_password
+    get_user_by_id, hash_password, verify_password
 )
 from app.models import (
     User, Project, Issue, WorkLog, Comment, Sprint, Strategy, ValidationError,
@@ -35,6 +38,18 @@ async def lifespan(app: FastAPI):
     if SEED_DEMO_ON_STARTUP:
         from app.seed import seed_demo_data
         seed_demo_data()
+    elif ADMIN_BOOTSTRAP_PASSWORD and not ADMIN_BOOTSTRAP_PASSWORD.startswith("CHANGE_ME"):
+        conn = get_connection()
+        try:
+            user_count = conn.execute("SELECT COUNT(*) as c FROM users").fetchone()["c"]
+            if user_count == 0:
+                uname = ADMIN_BOOTSTRAP_USERNAME or "admin"
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_active) VALUES (?, ?, ?, ?, 1, 1)",
+                    (uname, hash_password(ADMIN_BOOTSTRAP_PASSWORD), ADMIN_BOOTSTRAP_EMAIL, "System Admin")
+                )
+        finally:
+            conn.close()
     yield
 
 import time
@@ -120,6 +135,7 @@ def render(template_name: str, request: Request, context: dict, current_user: Op
     ctx = {
         "request": request,
         "current_user": current_user,
+        "debug": DEBUG,
         "message": request.query_params.get("message"),
         "error": request.query_params.get("error"),
         **context
@@ -130,7 +146,7 @@ def render(template_name: str, request: Request, context: dict, current_user: Op
             c_temp = get_connection()
             p_rows = c_temp.execute("SELECT id, key, name, is_archived FROM projects ORDER BY name ASC").fetchall()
             ctx["all_projects"] = [dict(p) for p in p_rows]
-            u_rows = c_temp.execute("SELECT id, username, full_name, is_staff FROM users ORDER BY full_name ASC, username ASC").fetchall()
+            u_rows = c_temp.execute("SELECT id, username, full_name, is_staff FROM users WHERE is_active = 1 ORDER BY full_name ASC, username ASC").fetchall()
             ctx["all_users"] = [dict(u) for u in u_rows]
         except Exception:
             ctx["all_projects"] = []
@@ -1650,8 +1666,31 @@ def team_dashboard_user_detail(
 
 
 # ---------------------------------------------------------------------------
-# Admin User Management Routes (Django admin equivalent)
+# Self-Service Account Password Change & Admin User Management
 # ---------------------------------------------------------------------------
+
+@app.get("/account/password", response_class=HTMLResponse)
+def account_password_get(request: Request, current_user: User = Depends(require_user)):
+    return render("auth/change_password.html", request, {}, current_user)
+
+@app.post("/account/password", response_class=HTMLResponse)
+def account_password_post(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    confirm_password: str = Form(...),
+    current_user: User = Depends(require_user),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    if not verify_password(current_password, current_user.password_hash):
+        return render("auth/change_password.html", request, {"error": "Current password is incorrect."}, current_user)
+    if len(new_password) < 8:
+        return render("auth/change_password.html", request, {"error": "New password must be at least 8 characters."}, current_user)
+    if new_password != confirm_password:
+        return render("auth/change_password.html", request, {"error": "New passwords do not match."}, current_user)
+
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), current_user.id))
+    return RedirectResponse("/account/password?message=Password+updated+successfully", status_code=303)
 
 @app.get("/admin/users", response_class=HTMLResponse)
 def admin_users_list(
@@ -1659,11 +1698,12 @@ def admin_users_list(
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    rows = conn.execute("SELECT * FROM users ORDER BY is_staff DESC, username ASC").fetchall()
+    rows = conn.execute("SELECT * FROM users ORDER BY is_active DESC, is_staff DESC, username ASC").fetchall()
     users = [
         User(
             id=r["id"], username=r["username"], password_hash="", email=r["email"],
-            full_name=r["full_name"], is_staff=bool(r["is_staff"]), created_at=r["created_at"]
+            full_name=r["full_name"], is_staff=bool(r["is_staff"]),
+            is_active=bool(dict(r).get("is_active", 1)), created_at=r["created_at"]
         ) for r in rows
     ]
     return render("admin/users.html", request, {"users": users}, current_user)
@@ -1680,18 +1720,54 @@ def admin_users_create(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     username_clean = username.strip().lower()
+    email_clean = email.strip()
     if not username_clean:
         return RedirectResponse("/admin/users?error=Username+is+required", status_code=303)
-    if not password:
-        return RedirectResponse("/admin/users?error=Password+is+required", status_code=303)
+    if len(password) < 8:
+        return RedirectResponse("/admin/users?error=Password+must+be+at+least+8+characters", status_code=303)
 
-    existing = conn.execute("SELECT id FROM users WHERE username = ?", (username_clean,)).fetchone()
+    existing = conn.execute("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", (username_clean,)).fetchone()
     if existing:
         return RedirectResponse(f"/admin/users?error=User+'{username_clean}'+already+exists", status_code=303)
+    if email_clean:
+        existing_email = conn.execute("SELECT id FROM users WHERE LOWER(email) = LOWER(?)", (email_clean,)).fetchone()
+        if existing_email:
+            return RedirectResponse("/admin/users?error=Email+address+already+in+use", status_code=303)
 
     pw_hash = hash_password(password)
     conn.execute(
-        "INSERT INTO users (username, password_hash, full_name, email, is_staff) VALUES (?, ?, ?, ?, ?)",
-        (username_clean, pw_hash, full_name.strip(), email.strip(), 1 if is_staff else 0)
+        "INSERT INTO users (username, password_hash, full_name, email, is_staff, is_active) VALUES (?, ?, ?, ?, ?, 1)",
+        (username_clean, pw_hash, full_name.strip(), email_clean, 1 if is_staff else 0)
     )
     return RedirectResponse("/admin/users?message=User+created+successfully", status_code=303)
+
+@app.post("/admin/users/{user_id}/reset-password")
+def admin_users_reset_password(
+    user_id: int,
+    new_password: str = Form(...),
+    current_user: User = Depends(require_admin),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    if len(new_password) < 8:
+        return RedirectResponse("/admin/users?error=Password+must+be+at+least+8+characters", status_code=303)
+    row = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="User not found.")
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), user_id))
+    return RedirectResponse("/admin/users?message=Password+reset+successfully", status_code=303)
+
+@app.post("/admin/users/{user_id}/toggle-active")
+def admin_users_toggle_active(
+    user_id: int,
+    current_user: User = Depends(require_admin),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    if user_id == current_user.id:
+        return RedirectResponse("/admin/users?error=You+cannot+disable+your+own+account", status_code=303)
+    row = conn.execute("SELECT id, is_active FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="User not found.")
+    next_state = 0 if row["is_active"] else 1
+    conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (next_state, user_id))
+    status_msg = "User+enabled" if next_state else "User+disabled"
+    return RedirectResponse(f"/admin/users?message={status_msg}", status_code=303)

@@ -11,6 +11,9 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "minijira-insecure-secret-key-change-i
 DEBUG = os.environ.get("DEBUG", "false").lower() in ("1", "true", "yes")
 COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "auto").strip().lower()
 SEED_DEMO_ON_STARTUP = os.environ.get("SEED_DEMO", "false").lower() in ("1", "true", "yes")
+ADMIN_BOOTSTRAP_USERNAME = os.environ.get("ADMIN_BOOTSTRAP_USERNAME", "admin").strip().lower()
+ADMIN_BOOTSTRAP_EMAIL = os.environ.get("ADMIN_BOOTSTRAP_EMAIL", "admin@mymitraa.com").strip()
+ADMIN_BOOTSTRAP_PASSWORD = os.environ.get("ADMIN_BOOTSTRAP_PASSWORD", "")
 
 # SQLite db path helper
 def get_sqlite_db_path() -> Path:

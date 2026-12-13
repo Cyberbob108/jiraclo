@@ -20,6 +20,7 @@ class User:
     email: str = ""
     full_name: str = ""
     is_staff: bool = False
+    is_active: bool = True
     created_at: str = ""
 
     @property
