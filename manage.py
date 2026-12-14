@@ -25,6 +25,8 @@ def main():
         init_db()
         conn = get_connection()
         try:
+            conn.execute("DELETE FROM audit_logs")
+            conn.execute("DELETE FROM project_members")
             conn.execute("DELETE FROM work_logs")
             conn.execute("DELETE FROM comments")
             conn.execute("DELETE FROM strategies")
@@ -38,11 +40,11 @@ def main():
             if not pwd or pwd.startswith("CHANGE_ME"):
                 pwd = secrets.token_urlsafe(12)
             conn.execute(
-                "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_active) VALUES (?, ?, ?, ?, 1, 1)",
-                (uname, hash_password(pwd), email, "System Admin")
+                "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_superuser, is_active) VALUES (?, ?, ?, ?, 1, 1, 1)",
+                (uname, hash_password(pwd), email, "System Super Admin")
             )
             print("Database reset to clean LIVE state (all demo projects, issues, logs, and demo users removed).")
-            print(f"Bootstrap Admin created -> username: {uname} | email: {email} | password: {pwd}")
+            print(f"Bootstrap Super Admin created -> username: {uname} | email: {email} | password: {pwd}")
         finally:
             conn.close()
     elif command == "create_admin":
@@ -50,6 +52,7 @@ def main():
         from app.db import init_db, get_connection
         from app.auth import hash_password
         init_db()
+        is_super = "--superadmin" in sys.argv
         uname = input("Admin username [admin]: ").strip().lower() or "admin"
         email = input("Admin email [admin@mymitraa.com]: ").strip() or "admin@mymitraa.com"
         full_name = input("Full name [System Admin]: ").strip() or "System Admin"
@@ -62,16 +65,16 @@ def main():
             existing = conn.execute("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", (uname,)).fetchone()
             if existing:
                 conn.execute(
-                    "UPDATE users SET password_hash = ?, email = ?, full_name = ?, is_staff = 1, is_active = 1 WHERE id = ?",
-                    (hash_password(pwd), email, full_name, existing["id"])
+                    "UPDATE users SET password_hash = ?, email = ?, full_name = ?, is_staff = 1, is_superuser = ?, is_active = 1 WHERE id = ?",
+                    (hash_password(pwd), email, full_name, 1 if is_super else 0, existing["id"])
                 )
-                print(f"Updated admin user '{uname}'.")
+                print(f"Updated {'super admin' if is_super else 'admin'} user '{uname}'.")
             else:
                 conn.execute(
-                    "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_active) VALUES (?, ?, ?, ?, 1, 1)",
-                    (uname, hash_password(pwd), email, full_name)
+                    "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_superuser, is_active) VALUES (?, ?, ?, ?, 1, ?, 1)",
+                    (uname, hash_password(pwd), email, full_name, 1 if is_super else 0)
                 )
-                print(f"Created admin user '{uname}'.")
+                print(f"Created {'super admin' if is_super else 'admin'} user '{uname}'.")
         finally:
             conn.close()
     elif command == "migrate":

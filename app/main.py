@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
+import re
 import sqlite3
 from datetime import date, timedelta
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 from urllib.parse import urlencode
 
 from fastapi import FastAPI, Request, Response, Form, Depends, HTTPException, Query
@@ -19,7 +20,7 @@ from app.auth import (
     get_user_by_id, hash_password, verify_password
 )
 from app.models import (
-    User, Project, Issue, WorkLog, Comment, Sprint, Strategy, ValidationError,
+    User, Project, Issue, WorkLog, Comment, Sprint, Strategy, AuditLog, ValidationError,
     ISSUE_TYPES, STATUSES, PRIORITIES,
     get_issue_rolled_up_hours, get_issue_own_hours, get_epic_progress,
     parse_jira_time_str, format_jira_time
@@ -30,7 +31,10 @@ from app.services import (
     create_work_log, create_work_log_with_estimate, update_work_log, delete_work_log,
     create_comment, get_issue_comments, delete_comment,
     create_sprint, get_project_sprints, get_active_sprint, start_sprint, complete_sprint,
-    create_strategy, get_strategies
+    create_strategy, get_strategies,
+    grant_project_access, revoke_project_access, get_project_member_ids,
+    get_user_project_ids, user_can_access_project, get_accessible_project_ids,
+    get_project_assignable_users, record_audit_log, get_audit_logs,
 )
 
 @asynccontextmanager
@@ -46,8 +50,8 @@ async def lifespan(app: FastAPI):
             if user_count == 0:
                 uname = ADMIN_BOOTSTRAP_USERNAME or "admin"
                 conn.execute(
-                    "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_active) VALUES (?, ?, ?, ?, 1, 1)",
-                    (uname, hash_password(ADMIN_BOOTSTRAP_PASSWORD), ADMIN_BOOTSTRAP_EMAIL, "System Admin")
+                    "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_superuser, is_active) VALUES (?, ?, ?, ?, 1, 1, 1)",
+                    (uname, hash_password(ADMIN_BOOTSTRAP_PASSWORD), ADMIN_BOOTSTRAP_EMAIL, "System Super Admin")
                 )
         finally:
             conn.close()
@@ -83,6 +87,40 @@ def safe_redirect_url(url: Optional[str], default: str = "/projects") -> str:
         return default
     return clean
 
+def get_client_ip(request: Request) -> str:
+    # Prefer X-Real-IP (overwritten by Nginx from $remote_addr) or socket/uvicorn proxy client host
+    # Avoid trusting leftmost X-Forwarded-For which can be spoofed by clients to bypass rate limits.
+    x_real = request.headers.get("x-real-ip", "").strip()
+    if x_real:
+        return x_real
+    return request.client.host if request.client else "unknown"
+
+def _resolve_db_from_overrides():
+    provider = app.dependency_overrides.get(get_db, get_db)
+    gen = provider()
+    conn = next(gen)
+    return conn, gen
+
+def _close_db_from_overrides(gen) -> None:
+    try:
+        gen.close()
+    except Exception:
+        pass
+
+def _extract_path_context(conn: sqlite3.Connection, path: str) -> Tuple[Optional[int], Optional[int]]:
+    m_proj = re.match(r"^/projects/(\d+)(?:/|$)", path)
+    if m_proj:
+        pid = int(m_proj.group(1))
+        exists = conn.execute("SELECT id FROM projects WHERE id = ?", (pid,)).fetchone()
+        return (pid if exists else None), None
+    m_issue = re.match(r"^/issues/(\d+)(?:/|$)", path)
+    if m_issue:
+        iid = int(m_issue.group(1))
+        row = conn.execute("SELECT id, project_id FROM issues WHERE id = ?", (iid,)).fetchone()
+        if row:
+            return row["project_id"], row["id"]
+    return None, None
+
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
     # Defense-in-depth CSRF verification on state-modifying requests
@@ -102,6 +140,61 @@ async def security_middleware(request: Request, call_next):
             return Response("Forbidden: Cross-site request rejected.", status_code=403)
 
     response = await call_next(request)
+
+    # Audit logging for every page/resource access and 403 access denial
+    path = request.url.path
+    if not path.startswith("/static") and path not in ("/favicon.ico", "/health"):
+        should_log_denied = response.status_code == 403
+        should_log_access = (
+            request.method == "GET"
+            and response.status_code == 200
+            and path not in ("/login", "/logout")
+        )
+        if should_log_denied or should_log_access:
+            gen = None
+            try:
+                conn, gen = _resolve_db_from_overrides()
+                cookie = request.cookies.get("session_user")
+                uid = verify_session(cookie) if cookie else None
+                actor = get_user_by_id(conn, uid) if uid else None
+                if should_log_denied or actor is not None:
+                    pid, iid = _extract_path_context(conn, path)
+                    q_str = request.url.query
+                    full_path = f"{path}?{q_str}" if q_str else path
+                    if should_log_denied:
+                        record_audit_log(
+                            conn,
+                            actor=actor,
+                            action="ACCESS_DENIED",
+                            entity_type="route",
+                            entity_key=path,
+                            project_id=pid,
+                            issue_id=iid,
+                            summary=f"Access denied (403) on {request.method} {path}",
+                            ip_address=get_client_ip(request),
+                            method=request.method,
+                            path=full_path,
+                        )
+                    else:
+                        record_audit_log(
+                            conn,
+                            actor=actor,
+                            action="ACCESS",
+                            entity_type="route",
+                            entity_key=path,
+                            project_id=pid,
+                            issue_id=iid,
+                            summary=f"Accessed {full_path}",
+                            ip_address=get_client_ip(request),
+                            method="GET",
+                            path=full_path,
+                        )
+            except Exception:
+                pass
+            finally:
+                if gen is not None:
+                    _close_db_from_overrides(gen)
+
     # Production security headers
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
@@ -136,11 +229,29 @@ def require_user(request: Request, current_user: Optional[User] = Depends(get_cu
         raise HTTPException(status_code=303, headers={"Location": f"/login?next={request.url.path}"})
     return current_user
 
-# Dependency: Require Admin (is_staff)
+# Dependency: Require Admin or Super Admin
 def require_admin(request: Request, current_user: User = Depends(require_user)) -> User:
-    if not current_user.is_staff:
+    if not (current_user.is_staff or current_user.is_superuser):
         raise HTTPException(status_code=403, detail="Forbidden: Admin access required.")
     return current_user
+
+# Dependency: Require Super Admin only
+def require_superadmin(request: Request, current_user: User = Depends(require_user)) -> User:
+    if not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Forbidden: Super Admin access required.")
+    return current_user
+
+def require_project_access(conn: sqlite3.Connection, current_user: User, project_id: int) -> Project:
+    row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    if not user_can_access_project(conn, current_user, project_id):
+        raise HTTPException(status_code=403, detail="Forbidden: You do not have access to this project.")
+    return Project(
+        id=row["id"], key=row["key"], name=row["name"],
+        description=row["description"], is_archived=bool(row["is_archived"]),
+        next_issue_number=row["next_issue_number"], created_at=row["created_at"]
+    )
 
 # Global template context helper
 def render(template_name: str, request: Request, context: dict, current_user: Optional[User] = None):
@@ -153,19 +264,28 @@ def render(template_name: str, request: Request, context: dict, current_user: Op
         **context
     }
     if current_user and "all_projects" not in ctx:
-        c_temp = None
+        gen = None
         try:
-            c_temp = get_connection()
-            p_rows = c_temp.execute("SELECT id, key, name, is_archived FROM projects ORDER BY name ASC").fetchall()
+            c_temp, gen = _resolve_db_from_overrides()
+            if current_user.is_superuser or current_user.is_staff:
+                p_rows = c_temp.execute("SELECT id, key, name, is_archived FROM projects ORDER BY name ASC").fetchall()
+            else:
+                p_rows = c_temp.execute("""
+                    SELECT p.id, p.key, p.name, p.is_archived
+                    FROM projects p
+                    JOIN project_members pm ON pm.project_id = p.id
+                    WHERE pm.user_id = ?
+                    ORDER BY p.name ASC
+                """, (current_user.id,)).fetchall()
             ctx["all_projects"] = [dict(p) for p in p_rows]
-            u_rows = c_temp.execute("SELECT id, username, full_name, is_staff FROM users WHERE is_active = 1 ORDER BY full_name ASC, username ASC").fetchall()
+            u_rows = c_temp.execute("SELECT id, username, full_name, is_staff, is_superuser FROM users WHERE is_active = 1 ORDER BY full_name ASC, username ASC").fetchall()
             ctx["all_users"] = [dict(u) for u in u_rows]
         except Exception:
             ctx["all_projects"] = []
             ctx["all_users"] = []
         finally:
-            if c_temp:
-                c_temp.close()
+            if gen is not None:
+                _close_db_from_overrides(gen)
     return templates.TemplateResponse(request=request, name=template_name, context=ctx)
 
 
@@ -194,13 +314,29 @@ def login_post(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     target_next = safe_redirect_url(next, "/projects")
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_client_ip(request)
     now = time.time()
     
     # Rate limit: max 10 failed login attempts per 5 minutes per IP
+    if len(_login_failures) > 2000:
+        stale_ips = [ip for ip, ts_list in _login_failures.items() if not any(now - t < 300 for t in ts_list)]
+        for ip in stale_ips:
+            _login_failures.pop(ip, None)
     recent_failures = [t for t in _login_failures.get(client_ip, []) if now - t < 300]
     _login_failures[client_ip] = recent_failures
     if len(recent_failures) >= 10:
+        record_audit_log(
+            conn,
+            actor_username=username.strip().lower(),
+            actor_role="ANONYMOUS",
+            action="LOGIN_FAILED",
+            entity_type="auth",
+            entity_key=username.strip().lower(),
+            summary=f"Login rate-limited for '{username.strip()}'",
+            ip_address=client_ip,
+            method="POST",
+            path="/login",
+        )
         return render("auth/login.html", request, {
             "error": "Too many failed login attempts. Please wait 5 minutes before trying again.",
             "username": username,
@@ -210,6 +346,18 @@ def login_post(
     user = authenticate_user(conn, username, password)
     if not user:
         _login_failures.setdefault(client_ip, []).append(now)
+        record_audit_log(
+            conn,
+            actor_username=username.strip().lower(),
+            actor_role="ANONYMOUS",
+            action="LOGIN_FAILED",
+            entity_type="auth",
+            entity_key=username.strip().lower(),
+            summary=f"Failed login attempt for '{username.strip()}'",
+            ip_address=client_ip,
+            method="POST",
+            path="/login",
+        )
         return render("auth/login.html", request, {
             "error": "Invalid username or password.",
             "username": username,
@@ -218,6 +366,18 @@ def login_post(
 
     # Clear rate limit history on success
     _login_failures.pop(client_ip, None)
+    record_audit_log(
+        conn,
+        actor=user,
+        action="LOGIN_SUCCESS",
+        entity_type="auth",
+        entity_id=user.id,
+        entity_key=user.username,
+        summary=f"User '{user.username}' signed in",
+        ip_address=client_ip,
+        method="POST",
+        path="/login",
+    )
 
     response = RedirectResponse(target_next, status_code=303)
     cookie_val = sign_session(user.id)
@@ -244,7 +404,24 @@ def health_check(conn: sqlite3.Connection = Depends(get_db)):
     return JSONResponse({"status": "ok"})
 
 @app.get("/logout")
-def logout():
+def logout(
+    request: Request,
+    current_user: Optional[User] = Depends(get_current_user),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    if current_user:
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="LOGOUT",
+            entity_type="auth",
+            entity_id=current_user.id,
+            entity_key=current_user.username,
+            summary=f"User '{current_user.username}' signed out",
+            ip_address=get_client_ip(request),
+            method="GET",
+            path="/logout",
+        )
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie("session_user")
     return response
@@ -254,13 +431,29 @@ def logout():
 # Projects Routes
 # ---------------------------------------------------------------------------
 
+def _get_project_access_context(conn: sqlite3.Connection, project_id: int) -> Dict[str, Any]:
+    member_rows = conn.execute(
+        "SELECT id, username, full_name, email FROM users WHERE is_active = 1 AND is_staff = 0 AND is_superuser = 0 ORDER BY full_name ASC, username ASC"
+    ).fetchall()
+    members = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"], email=r["email"]) for r in member_rows]
+    granted_member_ids = set(get_project_member_ids(conn, project_id))
+    return {"members": members, "granted_member_ids": granted_member_ids}
+
 @app.get("/projects", response_class=HTMLResponse)
 def projects_list(
     request: Request,
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    rows = conn.execute("SELECT * FROM projects ORDER BY is_archived ASC, name ASC").fetchall()
+    if current_user.is_superuser or current_user.is_staff:
+        rows = conn.execute("SELECT * FROM projects ORDER BY is_archived ASC, name ASC").fetchall()
+    else:
+        rows = conn.execute("""
+            SELECT p.* FROM projects p
+            JOIN project_members pm ON pm.project_id = p.id
+            WHERE pm.user_id = ?
+            ORDER BY p.is_archived ASC, p.name ASC
+        """, (current_user.id,)).fetchall()
     projects = [
         Project(
             id=r["id"],
@@ -292,6 +485,20 @@ def projects_new_post(
 ):
     try:
         project = create_project(conn, key, name, description)
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="project",
+            entity_id=project.id,
+            entity_key=project.key,
+            project_id=project.id,
+            summary=f"Created project {project.key} ({project.name})",
+            details={"key": project.key, "name": project.name, "description": project.description},
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
         return RedirectResponse(f"/projects/{project.id}/board", status_code=303)
     except ValidationError as e:
         return render("projects/form.html", request, {
@@ -317,7 +524,8 @@ def projects_edit_get(
         is_archived=bool(row["is_archived"]), next_issue_number=row["next_issue_number"],
         created_at=row["created_at"]
     )
-    return render("projects/form.html", request, {"project": project}, current_user)
+    access_ctx = _get_project_access_context(conn, project_id)
+    return render("projects/form.html", request, {"project": project, **access_ctx}, current_user)
 
 @app.post("/projects/{project_id}/edit", response_class=HTMLResponse)
 def projects_edit_post(
@@ -329,17 +537,105 @@ def projects_edit_post(
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    old_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not old_row:
+        raise HTTPException(status_code=404, detail="Project not found.")
     try:
-        update_project(conn, project_id, name, description, bool(is_archived))
+        new_archived = bool(is_archived)
+        update_project(conn, project_id, name, description, new_archived)
+        changes: Dict[str, Any] = {}
+        if old_row["name"] != name.strip():
+            changes["name"] = {"from": old_row["name"], "to": name.strip()}
+        if (old_row["description"] or "") != description:
+            changes["description"] = {"from": old_row["description"] or "", "to": description}
+        if bool(old_row["is_archived"]) != new_archived:
+            changes["is_archived"] = {"from": bool(old_row["is_archived"]), "to": new_archived}
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="UPDATE",
+            entity_type="project",
+            entity_id=project_id,
+            entity_key=old_row["key"],
+            project_id=project_id,
+            summary=f"Updated project {old_row['key']}",
+            details=changes,
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
         return RedirectResponse("/projects", status_code=303)
     except ValidationError as e:
-        row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
         project = Project(
-            id=row["id"], key=row["key"], name=row["name"], description=row["description"],
-            is_archived=bool(is_archived), next_issue_number=row["next_issue_number"],
-            created_at=row["created_at"]
+            id=old_row["id"], key=old_row["key"], name=old_row["name"], description=old_row["description"],
+            is_archived=bool(is_archived), next_issue_number=old_row["next_issue_number"],
+            created_at=old_row["created_at"]
         )
-        return render("projects/form.html", request, {"project": project, "error": str(e)}, current_user)
+        access_ctx = _get_project_access_context(conn, project_id)
+        return render("projects/form.html", request, {"project": project, "error": str(e), **access_ctx}, current_user)
+
+@app.post("/projects/{project_id}/members")
+def projects_members_update(
+    project_id: int,
+    request: Request,
+    user_ids: List[int] = Form(default=[]),
+    current_user: User = Depends(require_admin),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    proj_row = conn.execute("SELECT id, key, name FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not proj_row:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    valid_members = conn.execute(
+        "SELECT id, username FROM users WHERE is_active = 1 AND is_staff = 0 AND is_superuser = 0"
+    ).fetchall()
+    member_map = {r["id"]: r["username"] for r in valid_members}
+    desired_ids = {uid for uid in user_ids if uid in member_map}
+    current_ids = set(get_project_member_ids(conn, project_id))
+
+    added = desired_ids - current_ids
+    removed = current_ids - desired_ids
+
+    ip = get_client_ip(request)
+    for uid in sorted(added):
+        if grant_project_access(conn, project_id, uid, current_user.id):
+            record_audit_log(
+                conn,
+                actor=current_user,
+                action="GRANT_ACCESS",
+                entity_type="project_member",
+                entity_id=uid,
+                entity_key=f"{proj_row['key']}:@{member_map.get(uid, uid)}",
+                project_id=project_id,
+                summary=f"Granted @{member_map.get(uid, uid)} access to project {proj_row['key']}",
+                details={"project_id": project_id, "project_key": proj_row["key"], "user_id": uid, "username": member_map.get(uid, "")},
+                ip_address=ip,
+                method="POST",
+                path=request.url.path,
+            )
+
+    for uid in sorted(removed):
+        if revoke_project_access(conn, project_id, uid):
+            u_name = member_map.get(uid)
+            if not u_name:
+                u_row = conn.execute("SELECT username FROM users WHERE id = ?", (uid,)).fetchone()
+                u_name = u_row["username"] if u_row else str(uid)
+            record_audit_log(
+                conn,
+                actor=current_user,
+                action="REVOKE_ACCESS",
+                entity_type="project_member",
+                entity_id=uid,
+                entity_key=f"{proj_row['key']}:@{u_name}",
+                project_id=project_id,
+                summary=f"Revoked @{u_name} access from project {proj_row['key']}",
+                details={"project_id": project_id, "project_key": proj_row["key"], "user_id": uid, "username": u_name},
+                ip_address=ip,
+                method="POST",
+                path=request.url.path,
+            )
+
+    return RedirectResponse(f"/projects/{project_id}/edit?message=Project+access+updated", status_code=303)
 
 
 # ---------------------------------------------------------------------------
@@ -462,14 +758,7 @@ def project_board(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if not project_row:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, project_id)
 
     issues = get_project_filtered_issues(conn, project_id, q, type, assignee_id, status, epic_id)
     columns = {
@@ -479,8 +768,7 @@ def project_board(
         "done": [i for i in issues if i.status in ("done", "resolved", "closed")]
     }
 
-    users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY username ASC").fetchall()
-    users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+    users = get_project_assignable_users(conn, project_id)
 
     epics_rows = conn.execute("SELECT id, number, title FROM issues WHERE project_id = ? AND type = 'epic' ORDER BY number ASC", (project_id,)).fetchall()
     epics = [{"id": r["id"], "key": f"{project.key}-{r['number']}", "title": r["title"]} for r in epics_rows]
@@ -510,19 +798,11 @@ def project_list_view(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if not project_row:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, project_id)
 
     issues = get_project_filtered_issues(conn, project_id, q, type, assignee_id, status, epic_id)
 
-    users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY username ASC").fetchall()
-    users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+    users = get_project_assignable_users(conn, project_id)
 
     epics_rows = conn.execute("SELECT id, number, title FROM issues WHERE project_id = ? AND type = 'epic' ORDER BY number ASC", (project_id,)).fetchall()
     epics = [{"id": r["id"], "key": f"{project.key}-{r['number']}", "title": r["title"]} for r in epics_rows]
@@ -544,6 +824,21 @@ def project_list_view(
 # Issue CRUD Routes
 # ---------------------------------------------------------------------------
 
+def _validate_project_assignee(conn: sqlite3.Connection, project_id: int, assignee_id: Optional[int]) -> None:
+    if assignee_id is None:
+        return
+    row = conn.execute("SELECT id, is_staff, is_superuser, is_active FROM users WHERE id = ?", (assignee_id,)).fetchone()
+    if not row or not row["is_active"]:
+        raise ValidationError("Selected assignee does not exist or is disabled.")
+    if row["is_staff"] or row["is_superuser"]:
+        return
+    mem = conn.execute(
+        "SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?",
+        (project_id, assignee_id)
+    ).fetchone()
+    if not mem:
+        raise ValidationError("Selected assignee does not have access to this project.")
+
 @app.get("/projects/{project_id}/issues/new", response_class=HTMLResponse)
 def issue_new_get(
     project_id: int,
@@ -552,14 +847,7 @@ def issue_new_get(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if not project_row:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, project_id)
 
     # Valid parent candidates in the same project
     parent_rows = conn.execute(
@@ -571,8 +859,7 @@ def issue_new_get(
         for r in parent_rows
     ]
 
-    users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY username ASC").fetchall()
-    users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+    users = get_project_assignable_users(conn, project_id)
 
     # Pre-select type if parent provided
     selected_type = "task"
@@ -606,10 +893,12 @@ def issue_new_post(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    project = require_project_access(conn, current_user, project_id)
+    clean_parent_id = int(parent_id) if parent_id and parent_id.strip() else None
+    clean_assignee_id = int(assignee_id) if assignee_id and assignee_id.strip() else None
+    clean_due = due_date.strip() if due_date and due_date.strip() else None
+    clean_estimate = None
     try:
-        clean_parent_id = int(parent_id) if parent_id and parent_id.strip() else None
-        clean_assignee_id = int(assignee_id) if assignee_id and assignee_id.strip() else None
-        clean_due = due_date.strip() if due_date and due_date.strip() else None
         try:
             clean_estimate = float(estimate_hours.strip()) if estimate_hours and estimate_hours.strip() else None
             if clean_estimate is not None and clean_estimate < 0:
@@ -617,6 +906,7 @@ def issue_new_post(
         except ValueError:
             raise ValidationError("Estimate hours must be a valid number.")
 
+        _validate_project_assignee(conn, project_id, clean_assignee_id)
         new_issue = create_issue(
             conn,
             project_id=project_id,
@@ -631,14 +921,23 @@ def issue_new_post(
             due_date=clean_due,
             estimate_hours=clean_estimate
         )
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="issue",
+            entity_id=new_issue.id,
+            entity_key=new_issue.key,
+            project_id=project_id,
+            issue_id=new_issue.id,
+            summary=f"Created {new_issue.type} {new_issue.key}: {new_issue.title}",
+            details={"type": new_issue.type, "status": new_issue.status, "priority": new_issue.priority, "assignee_id": new_issue.assignee_id},
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
         return RedirectResponse(f"/issues/{new_issue.id}", status_code=303)
     except ValidationError as e:
-        project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-        project = Project(
-            id=project_row["id"], key=project_row["key"], name=project_row["name"],
-            description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-            next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-        )
         parent_rows = conn.execute(
             "SELECT id, number, type, title FROM issues WHERE project_id = ? AND type != 'subtask' ORDER BY number ASC",
             (project_id,)
@@ -647,8 +946,7 @@ def issue_new_post(
             {"id": r["id"], "key": f"{project.key}-{r['number']}", "type": r["type"], "title": r["title"]}
             for r in parent_rows
         ]
-        users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY username ASC").fetchall()
-        users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+        users = get_project_assignable_users(conn, project_id)
 
         return render("issues/form.html", request, {
             "project": project,
@@ -679,6 +977,8 @@ def issue_detail(
         issue = get_issue_by_id(conn, issue_id)
     except ValidationError:
         raise HTTPException(status_code=404, detail="Issue not found.")
+
+    project = require_project_access(conn, current_user, issue.project_id)
 
     # Calculate breadcrumb parents
     breadcrumb_parents = []
@@ -738,17 +1038,11 @@ def issue_detail(
     ]
 
     comments = get_issue_comments(conn, issue_id)
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (issue.project_id,)).fetchone()
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
     sprints = get_project_sprints(conn, issue.project_id)
     active_sprint = get_active_sprint(conn, issue.project_id)
     completed_sprints = [s for s in sprints if s.is_completed]
-    users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY full_name ASC, username ASC").fetchall()
-    users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+    users = get_project_assignable_users(conn, issue.project_id)
+    issue_audit_logs, _ = get_audit_logs(conn, issue_id=issue_id, limit=100)
 
     own_hours = get_issue_own_hours(conn, issue_id)
     rolled_up_hours = get_issue_rolled_up_hours(conn, issue_id)
@@ -770,6 +1064,7 @@ def issue_detail(
         "children": children,
         "work_logs": work_logs,
         "comments": comments,
+        "issue_audit_logs": issue_audit_logs,
         "active_tab": tab,
         "sprints": sprints,
         "active_sprint": active_sprint,
@@ -801,12 +1096,7 @@ def issue_edit_get(
     except ValidationError:
         raise HTTPException(status_code=404, detail="Issue not found.")
 
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (issue.project_id,)).fetchone()
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, issue.project_id)
 
     parent_rows = conn.execute(
         "SELECT id, number, type, title FROM issues WHERE project_id = ? AND id != ? AND type != 'subtask' ORDER BY number ASC",
@@ -817,8 +1107,7 @@ def issue_edit_get(
         for r in parent_rows
     ]
 
-    users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY username ASC").fetchall()
-    users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+    users = get_project_assignable_users(conn, issue.project_id)
 
     return render("issues/form.html", request, {
         "project": project,
@@ -844,9 +1133,16 @@ def issue_edit_post(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     try:
-        clean_parent_id = int(parent_id) if parent_id and parent_id.strip() else None
-        clean_assignee_id = int(assignee_id) if assignee_id and assignee_id.strip() else None
-        clean_due = due_date.strip() if due_date and due_date.strip() else None
+        old_issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    project = require_project_access(conn, current_user, old_issue.project_id)
+
+    clean_parent_id = int(parent_id) if parent_id and parent_id.strip() else None
+    clean_assignee_id = int(assignee_id) if assignee_id and assignee_id.strip() else None
+    clean_due = due_date.strip() if due_date and due_date.strip() else None
+    clean_estimate = None
+    try:
         try:
             clean_estimate = float(estimate_hours.strip()) if estimate_hours and estimate_hours.strip() else None
             if clean_estimate is not None and clean_estimate < 0:
@@ -854,6 +1150,7 @@ def issue_edit_post(
         except ValueError:
             raise ValidationError("Estimate hours must be a valid number.")
 
+        _validate_project_assignee(conn, old_issue.project_id, clean_assignee_id)
         update_issue(
             conn,
             issue_id=issue_id,
@@ -867,29 +1164,56 @@ def issue_edit_post(
             due_date=clean_due,
             estimate_hours=clean_estimate
         )
+        changes: Dict[str, Any] = {}
+        if old_issue.type != type:
+            changes["type"] = {"from": old_issue.type, "to": type}
+        if old_issue.title != title.strip():
+            changes["title"] = {"from": old_issue.title, "to": title.strip()}
+        if old_issue.description != description:
+            changes["description"] = "updated"
+        if old_issue.parent_id != clean_parent_id:
+            changes["parent_id"] = {"from": old_issue.parent_id, "to": clean_parent_id}
+        if old_issue.status != status:
+            changes["status"] = {"from": old_issue.status, "to": status}
+        if old_issue.priority != priority:
+            changes["priority"] = {"from": old_issue.priority, "to": priority}
+        if old_issue.assignee_id != clean_assignee_id:
+            changes["assignee_id"] = {"from": old_issue.assignee_id, "to": clean_assignee_id}
+        if old_issue.due_date != clean_due:
+            changes["due_date"] = {"from": old_issue.due_date, "to": clean_due}
+        if old_issue.estimate_hours != clean_estimate:
+            changes["estimate_hours"] = {"from": old_issue.estimate_hours, "to": clean_estimate}
+
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="UPDATE",
+            entity_type="issue",
+            entity_id=issue_id,
+            entity_key=old_issue.key,
+            project_id=old_issue.project_id,
+            issue_id=issue_id,
+            summary=f"Updated {old_issue.key}" + (f" ({', '.join(changes.keys())})" if changes else ""),
+            details=changes,
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
         return RedirectResponse(f"/issues/{issue_id}", status_code=303)
     except ValidationError as e:
-        issue = get_issue_by_id(conn, issue_id)
-        project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (issue.project_id,)).fetchone()
-        project = Project(
-            id=project_row["id"], key=project_row["key"], name=project_row["name"],
-            description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-            next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-        )
         parent_rows = conn.execute(
             "SELECT id, number, type, title FROM issues WHERE project_id = ? AND id != ? AND type != 'subtask' ORDER BY number ASC",
-            (issue.project_id, issue.id)
+            (old_issue.project_id, old_issue.id)
         ).fetchall()
         parent_candidates = [
             {"id": r["id"], "key": f"{project.key}-{r['number']}", "type": r["type"], "title": r["title"]}
             for r in parent_rows
         ]
-        users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY username ASC").fetchall()
-        users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+        users = get_project_assignable_users(conn, old_issue.project_id)
 
         return render("issues/form.html", request, {
             "project": project,
-            "issue": issue,
+            "issue": old_issue,
             "parent_candidates": parent_candidates,
             "users": users,
             "error": str(e)
@@ -898,58 +1222,167 @@ def issue_edit_post(
 @app.post("/issues/{issue_id}/status")
 def issue_quick_status(
     issue_id: int,
+    request: Request,
     status: str = Form(...),
     resolution: Optional[str] = Form(None),
     return_url: Optional[str] = Form(None),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    try:
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
     update_issue_status(conn, issue_id, status, resolution)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="STATUS_CHANGE",
+        entity_type="issue",
+        entity_id=issue_id,
+        entity_key=issue.key,
+        project_id=issue.project_id,
+        issue_id=issue_id,
+        summary=f"Changed {issue.key} status from '{issue.status}' to '{status}'",
+        details={"from": issue.status, "to": status, "resolution": resolution},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     redirect_target = safe_redirect_url(return_url, f"/issues/{issue_id}")
     return RedirectResponse(redirect_target, status_code=303)
 
 @app.post("/issues/{issue_id}/assign")
 def issue_quick_assign(
     issue_id: int,
+    request: Request,
     assignee_id: Optional[str] = Form(None),
     return_url: Optional[str] = Form(None),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    try:
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
     aid = int(assignee_id) if assignee_id and assignee_id.isdigit() else None
+    try:
+        _validate_project_assignee(conn, issue.project_id, aid)
+    except ValidationError as e:
+        return RedirectResponse(f"/issues/{issue_id}?error={str(e)}", status_code=303)
     conn.execute("UPDATE issues SET assignee_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (aid, issue_id))
+    new_assignee = "Unassigned"
+    if aid:
+        u_row = conn.execute("SELECT username FROM users WHERE id = ?", (aid,)).fetchone()
+        new_assignee = f"@{u_row['username']}" if u_row else str(aid)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="ASSIGN",
+        entity_type="issue",
+        entity_id=issue_id,
+        entity_key=issue.key,
+        project_id=issue.project_id,
+        issue_id=issue_id,
+        summary=f"Assigned {issue.key} to {new_assignee}",
+        details={"from_assignee_id": issue.assignee_id, "to_assignee_id": aid},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(safe_redirect_url(return_url, f"/issues/{issue_id}?message=Assignee+updated"), status_code=303)
 
 @app.post("/issues/{issue_id}/vote")
 def issue_vote_toggle(
     issue_id: int,
+    request: Request,
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    try:
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
     conn.execute("UPDATE issues SET votes = votes + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (issue_id,))
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="VOTE",
+        entity_type="issue",
+        entity_id=issue_id,
+        entity_key=issue.key,
+        project_id=issue.project_id,
+        issue_id=issue_id,
+        summary=f"Voted for {issue.key}",
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(f"/issues/{issue_id}?message=Vote+recorded", status_code=303)
 
 @app.post("/issues/{issue_id}/watch")
 def issue_watch_toggle(
     issue_id: int,
+    request: Request,
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    row = conn.execute("SELECT watchers FROM issues WHERE id = ?", (issue_id,)).fetchone()
-    current_w = row["watchers"] if row else 0
-    new_w = max(0, current_w - 1) if current_w > 0 else 1
+    try:
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
+    new_w = max(0, issue.watchers - 1) if issue.watchers > 0 else 1
     conn.execute("UPDATE issues SET watchers = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (new_w, issue_id))
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="WATCH_TOGGLE",
+        entity_type="issue",
+        entity_id=issue_id,
+        entity_key=issue.key,
+        project_id=issue.project_id,
+        issue_id=issue_id,
+        summary=f"Toggled watch on {issue.key} (watchers: {new_w})",
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(f"/issues/{issue_id}", status_code=303)
 
 @app.post("/issues/{issue_id}/comments")
 def issue_comment_create(
     issue_id: int,
+    request: Request,
     body: str = Form(...),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
     try:
-        create_comment(conn, issue_id, current_user.id, body)
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
+    try:
+        comment = create_comment(conn, issue_id, current_user.id, body)
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="comment",
+            entity_id=comment.id,
+            entity_key=issue.key,
+            project_id=issue.project_id,
+            issue_id=issue_id,
+            summary=f"Added comment on {issue.key}",
+            details={"excerpt": comment.body[:120]},
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
     except ValidationError as e:
         return RedirectResponse(f"/issues/{issue_id}?tab=comments&error={str(e)}", status_code=303)
     return RedirectResponse(f"/issues/{issue_id}?tab=comments&message=Comment+added", status_code=303)
@@ -957,16 +1390,40 @@ def issue_comment_create(
 @app.post("/comments/{comment_id}/delete")
 def comment_delete(
     comment_id: int,
+    request: Request,
     return_url: str = Form("/projects"),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    comment_row = conn.execute("SELECT user_id FROM comments WHERE id = ?", (comment_id,)).fetchone()
+    comment_row = conn.execute("""
+        SELECT c.id, c.user_id, c.issue_id, c.body, i.project_id, i.number, p.key as project_key
+        FROM comments c
+        JOIN issues i ON c.issue_id = i.id
+        JOIN projects p ON i.project_id = p.id
+        WHERE c.id = ?
+    """, (comment_id,)).fetchone()
     if not comment_row:
         raise HTTPException(status_code=404, detail="Comment not found.")
-    if not current_user.is_staff and comment_row["user_id"] != current_user.id:
+    require_project_access(conn, current_user, comment_row["project_id"])
+    if not (current_user.is_staff or current_user.is_superuser) and comment_row["user_id"] != current_user.id:
         raise HTTPException(status_code=403, detail="Forbidden: You cannot delete this comment.")
+    issue_key = f"{comment_row['project_key']}-{comment_row['number']}"
     delete_comment(conn, comment_id)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="DELETE",
+        entity_type="comment",
+        entity_id=comment_id,
+        entity_key=issue_key,
+        project_id=comment_row["project_id"],
+        issue_id=comment_row["issue_id"],
+        summary=f"Deleted comment #{comment_id} on {issue_key}",
+        details={"excerpt": (comment_row["body"] or "")[:120]},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(safe_redirect_url(return_url, "/projects"), status_code=303)
 
 @app.post("/issues/create-global")
@@ -988,6 +1445,7 @@ def issue_create_global(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    require_project_access(conn, current_user, project_id)
     pid = int(parent_id) if parent_id and parent_id.isdigit() else None
     aid = int(assignee_id) if assignee_id and assignee_id.isdigit() else None
     sid = int(sprint_id) if sprint_id and sprint_id.isdigit() else None
@@ -998,12 +1456,28 @@ def issue_create_global(
         except ValidationError:
             pass
     try:
+        _validate_project_assignee(conn, project_id, aid)
         new_issue = create_issue(
             conn, project_id=project_id, issue_type=type, title=title,
             description=description, parent_id=pid, status="open", priority=priority,
             assignee_id=aid, reporter_id=current_user.id, due_date=due_date or None,
             estimate_hours=est, remaining_hours=est, labels=labels, fix_version=fix_version,
             component=component, sprint_id=sid
+        )
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="issue",
+            entity_id=new_issue.id,
+            entity_key=new_issue.key,
+            project_id=project_id,
+            issue_id=new_issue.id,
+            summary=f"Created {new_issue.type} {new_issue.key}: {new_issue.title}",
+            details={"type": new_issue.type, "priority": new_issue.priority, "assignee_id": aid},
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
         )
         return RedirectResponse(f"/issues/{new_issue.id}?message=Issue+{new_issue.key}+created+successfully", status_code=303)
     except ValidationError as e:
@@ -1016,29 +1490,44 @@ def search_issues(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    import re
     query = q.strip()
     if not query:
         return RedirectResponse("/projects", status_code=303)
+
+    accessible_ids = get_accessible_project_ids(conn, current_user)
+    if accessible_ids is not None and len(accessible_ids) == 0:
+        return render("projects/list.html", request, {
+            "project": None,
+            "issues": [],
+            "search_query": query,
+            "is_global_search": True
+        }, current_user)
 
     match = re.match(r"^([A-Z]{2,5})-(\d+)$", query, re.IGNORECASE)
     if match:
         p_key, num = match.groups()
         row = conn.execute("""
-            SELECT i.id FROM issues i JOIN projects p ON i.project_id = p.id
+            SELECT i.id, i.project_id FROM issues i JOIN projects p ON i.project_id = p.id
             WHERE UPPER(p.key) = ? AND i.number = ?
         """, (p_key.upper(), int(num))).fetchone()
-        if row:
+        if row and (accessible_ids is None or row["project_id"] in accessible_ids):
             return RedirectResponse(f"/issues/{row['id']}", status_code=303)
 
-    rows = conn.execute("""
+    sql = """
         SELECT i.*, p.key as project_key, p.name as project_name, u.username as assignee_name
         FROM issues i
         JOIN projects p ON i.project_id = p.id
         LEFT JOIN users u ON i.assignee_id = u.id
-        WHERE i.title LIKE ? OR i.description LIKE ?
-        ORDER BY i.updated_at DESC LIMIT 50
-    """, (f"%{query}%", f"%{query}%")).fetchall()
+        WHERE (i.title LIKE ? OR i.description LIKE ?)
+    """
+    params: List[Any] = [f"%{query}%", f"%{query}%"]
+    if accessible_ids is not None:
+        placeholders = ",".join("?" for _ in accessible_ids)
+        sql += f" AND i.project_id IN ({placeholders})"
+        params.extend(accessible_ids)
+    sql += " ORDER BY i.updated_at DESC LIMIT 50"
+
+    rows = conn.execute(sql, params).fetchall()
     results = [
         Issue(
             id=r["id"], project_id=r["project_id"], number=r["number"], type=r["type"],
@@ -1064,14 +1553,7 @@ def project_backlog(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if not project_row:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, project_id)
     sprints = get_project_sprints(conn, project_id)
     all_issues = get_project_filtered_issues(conn, project_id)
     
@@ -1093,6 +1575,7 @@ def project_backlog(
 @app.post("/projects/{project_id}/sprints/new")
 def project_sprint_new(
     project_id: int,
+    request: Request,
     name: str = Form(...),
     goal: str = Form(""),
     start_date: Optional[str] = Form(None),
@@ -1100,8 +1583,23 @@ def project_sprint_new(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    project = require_project_access(conn, current_user, project_id)
     try:
-        create_sprint(conn, project_id, name, goal, start_date or "", end_date or "")
+        sp = create_sprint(conn, project_id, name, goal, start_date or "", end_date or "")
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="sprint",
+            entity_id=sp.id,
+            entity_key=f"{project.key}:{sp.name}",
+            project_id=project_id,
+            summary=f"Created sprint '{sp.name}' in {project.key}",
+            details={"goal": sp.goal, "start_date": sp.start_date, "end_date": sp.end_date},
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
     except ValidationError as e:
         return RedirectResponse(f"/projects/{project_id}/backlog?error={str(e)}", status_code=303)
     return RedirectResponse(f"/projects/{project_id}/backlog?message=Sprint+created", status_code=303)
@@ -1109,33 +1607,94 @@ def project_sprint_new(
 @app.post("/sprints/{sprint_id}/start")
 def sprint_start_post(
     sprint_id: int,
+    request: Request,
     return_url: str = Form("/projects"),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    sp_row = conn.execute("SELECT s.*, p.key as project_key FROM sprints s JOIN projects p ON s.project_id = p.id WHERE s.id = ?", (sprint_id,)).fetchone()
+    if not sp_row:
+        raise HTTPException(status_code=404, detail="Sprint not found.")
+    require_project_access(conn, current_user, sp_row["project_id"])
     start_sprint(conn, sprint_id)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="START_SPRINT",
+        entity_type="sprint",
+        entity_id=sprint_id,
+        entity_key=f"{sp_row['project_key']}:{sp_row['name']}",
+        project_id=sp_row["project_id"],
+        summary=f"Started sprint '{sp_row['name']}' in {sp_row['project_key']}",
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(safe_redirect_url(return_url, "/projects"), status_code=303)
 
 @app.post("/sprints/{sprint_id}/complete")
 def sprint_complete_post(
     sprint_id: int,
+    request: Request,
     return_url: str = Form("/projects"),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    sp_row = conn.execute("SELECT s.*, p.key as project_key FROM sprints s JOIN projects p ON s.project_id = p.id WHERE s.id = ?", (sprint_id,)).fetchone()
+    if not sp_row:
+        raise HTTPException(status_code=404, detail="Sprint not found.")
+    require_project_access(conn, current_user, sp_row["project_id"])
     complete_sprint(conn, sprint_id)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="COMPLETE_SPRINT",
+        entity_type="sprint",
+        entity_id=sprint_id,
+        entity_key=f"{sp_row['project_key']}:{sp_row['name']}",
+        project_id=sp_row["project_id"],
+        summary=f"Completed sprint '{sp_row['name']}' in {sp_row['project_key']}",
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(safe_redirect_url(return_url, "/projects"), status_code=303)
 
 @app.post("/issues/{issue_id}/sprint")
 def issue_move_sprint(
     issue_id: int,
+    request: Request,
     sprint_id: Optional[str] = Form(None),
     return_url: Optional[str] = Form(None),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    try:
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
     sid = int(sprint_id) if sprint_id and sprint_id.isdigit() else None
+    if sid is not None:
+        sp = conn.execute("SELECT id, project_id, name FROM sprints WHERE id = ?", (sid,)).fetchone()
+        if not sp or sp["project_id"] != issue.project_id:
+            raise HTTPException(status_code=400, detail="Invalid sprint for this project.")
     conn.execute("UPDATE issues SET sprint_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?", (sid, issue_id))
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="MOVE_SPRINT",
+        entity_type="issue",
+        entity_id=issue_id,
+        entity_key=issue.key,
+        project_id=issue.project_id,
+        issue_id=issue_id,
+        summary=f"Updated sprint assignment on {issue.key}",
+        details={"from_sprint_id": issue.sprint_id, "to_sprint_id": sid},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(safe_redirect_url(return_url, f"/issues/{issue_id}"), status_code=303)
 
 @app.get("/projects/{project_id}/releases", response_class=HTMLResponse)
@@ -1145,14 +1704,7 @@ def project_releases(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if not project_row:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, project_id)
     issues = get_project_filtered_issues(conn, project_id)
     versions = {}
     for i in issues:
@@ -1170,14 +1722,7 @@ def project_reports(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if not project_row:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, project_id)
     issues = get_project_filtered_issues(conn, project_id)
     status_counts = {}
     type_counts = {}
@@ -1202,14 +1747,7 @@ def project_components(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    project_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-    if not project_row:
-        raise HTTPException(status_code=404, detail="Project not found.")
-    project = Project(
-        id=project_row["id"], key=project_row["key"], name=project_row["name"],
-        description=project_row["description"], is_archived=bool(project_row["is_archived"]),
-        next_issue_number=project_row["next_issue_number"], created_at=project_row["created_at"]
-    )
+    project = require_project_access(conn, current_user, project_id)
     issues = get_project_filtered_issues(conn, project_id)
     components = {}
     for i in issues:
@@ -1228,21 +1766,35 @@ def plans_strategy_view(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    strategies = get_strategies(conn, project_id)
     project = None
+    accessible_ids = get_accessible_project_ids(conn, current_user)
     if project_id:
-        p_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
-        if p_row:
-            project = Project(
-                id=p_row["id"], key=p_row["key"], name=p_row["name"],
-                description=p_row["description"], is_archived=bool(p_row["is_archived"]),
-                next_issue_number=p_row["next_issue_number"], created_at=p_row["created_at"]
-            )
-    epics_rows = conn.execute("""
-        SELECT i.*, p.key as project_key, p.name as project_name
-        FROM issues i JOIN projects p ON i.project_id = p.id
-        WHERE i.type = 'epic' ORDER BY i.created_at DESC
-    """).fetchall()
+        project = require_project_access(conn, current_user, project_id)
+
+    strategies = get_strategies(conn, project_id, accessible_project_ids=accessible_ids)
+
+    if project_id:
+        epics_rows = conn.execute("""
+            SELECT i.*, p.key as project_key, p.name as project_name
+            FROM issues i JOIN projects p ON i.project_id = p.id
+            WHERE i.type = 'epic' AND i.project_id = ? ORDER BY i.created_at DESC
+        """, (project_id,)).fetchall()
+    elif accessible_ids is None:
+        epics_rows = conn.execute("""
+            SELECT i.*, p.key as project_key, p.name as project_name
+            FROM issues i JOIN projects p ON i.project_id = p.id
+            WHERE i.type = 'epic' ORDER BY i.created_at DESC
+        """).fetchall()
+    elif accessible_ids:
+        placeholders = ",".join("?" for _ in accessible_ids)
+        epics_rows = conn.execute(f"""
+            SELECT i.*, p.key as project_key, p.name as project_name
+            FROM issues i JOIN projects p ON i.project_id = p.id
+            WHERE i.type = 'epic' AND i.project_id IN ({placeholders}) ORDER BY i.created_at DESC
+        """, accessible_ids).fetchall()
+    else:
+        epics_rows = []
+
     epics_with_progress = []
     for er in epics_rows:
         ep = Issue(
@@ -1264,6 +1816,7 @@ def plans_strategy_view(
 
 @app.post("/plans/new")
 def plan_strategy_new(
+    request: Request,
     title: str = Form(...),
     description: str = Form(""),
     quarter: str = Form("Q4 2026"),
@@ -1273,9 +1826,24 @@ def plan_strategy_new(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     pid = int(project_id) if project_id and project_id.isdigit() else None
+    if pid is not None:
+        require_project_access(conn, current_user, pid)
     target_url = safe_redirect_url(return_url, "/plans")
     try:
-        create_strategy(conn, pid, title, description, quarter, current_user.id)
+        st = create_strategy(conn, pid, title, description, quarter, current_user.id)
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="strategy",
+            entity_id=st.id,
+            entity_key=st.quarter,
+            project_id=pid,
+            summary=f"Created strategy '{st.title}' ({st.quarter})",
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
     except ValidationError as e:
         return RedirectResponse(f"{target_url}?error={str(e)}", status_code=303)
     return RedirectResponse(f"{target_url}?message=Strategy+created", status_code=303)
@@ -1283,22 +1851,63 @@ def plan_strategy_new(
 @app.post("/plans/{strategy_id}/delete")
 def plan_strategy_delete(
     strategy_id: int,
+    request: Request,
     return_url: str = Form("/plans"),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    row = conn.execute("SELECT * FROM strategies WHERE id = ?", (strategy_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Strategy not found.")
+    if row["project_id"] is not None:
+        require_project_access(conn, current_user, row["project_id"])
+    elif not (current_user.is_staff or current_user.is_superuser) and row["owner_id"] != current_user.id:
+        raise HTTPException(status_code=403, detail="Forbidden: You cannot delete this global strategy.")
     conn.execute("DELETE FROM strategies WHERE id = ?", (strategy_id,))
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="DELETE",
+        entity_type="strategy",
+        entity_id=strategy_id,
+        entity_key=row["quarter"] or "",
+        project_id=row["project_id"],
+        summary=f"Deleted strategy '{row['title']}'",
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(safe_redirect_url(return_url, "/plans"), status_code=303)
 
 @app.post("/issues/{issue_id}/delete")
 def issue_delete_post(
     issue_id: int,
+    request: Request,
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    issue = get_issue_by_id(conn, issue_id)
+    try:
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
     project_id = issue.project_id
+    issue_key = issue.key
+    issue_title = issue.title
     delete_issue(conn, issue_id)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="DELETE",
+        entity_type="issue",
+        entity_id=issue_id,
+        entity_key=issue_key,
+        project_id=project_id,
+        summary=f"Deleted issue {issue_key}: {issue_title}",
+        details={"type": issue.type, "title": issue_title},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(f"/projects/{project_id}/board", status_code=303)
 
 
@@ -1309,6 +1918,7 @@ def issue_delete_post(
 @app.post("/issues/{issue_id}/worklogs")
 def issue_worklog_create(
     issue_id: int,
+    request: Request,
     date: str = Form(...),
     hours: Optional[str] = Form(None),
     time_spent: Optional[str] = Form(None),
@@ -1319,6 +1929,12 @@ def issue_worklog_create(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    try:
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
+
     try:
         raw_time = time_spent if time_spent and time_spent.strip() else hours
         if not raw_time:
@@ -1339,11 +1955,26 @@ def issue_worklog_create(
             except ValidationError:
                 pass
 
-        create_work_log_with_estimate(
+        wl = create_work_log_with_estimate(
             conn, issue_id, current_user.id, date, parsed_hours, note,
             remaining_mode=remaining_mode,
             new_remaining=parsed_new_rem,
             reduce_by=parsed_reduce_by
+        )
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="work_log",
+            entity_id=wl.id,
+            entity_key=issue.key,
+            project_id=issue.project_id,
+            issue_id=issue_id,
+            summary=f"Logged {wl.hours}h on {issue.key} for {wl.date}",
+            details={"hours": wl.hours, "date": wl.date, "note": wl.note, "remaining_mode": remaining_mode},
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
         )
     except ValidationError as e:
         return RedirectResponse(f"/issues/{issue_id}?tab=worklog&error={str(e)}", status_code=303)
@@ -1352,6 +1983,7 @@ def issue_worklog_create(
 @app.post("/worklogs/{worklog_id}/edit")
 def worklog_edit(
     worklog_id: int,
+    request: Request,
     date: str = Form(...),
     hours: str = Form(...),
     note: str = Form(""),
@@ -1359,12 +1991,20 @@ def worklog_edit(
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    row = conn.execute("SELECT * FROM work_logs WHERE id = ?", (worklog_id,)).fetchone()
+    row = conn.execute("""
+        SELECT w.*, i.project_id, i.number, p.key as project_key
+        FROM work_logs w
+        JOIN issues i ON w.issue_id = i.id
+        JOIN projects p ON i.project_id = p.id
+        WHERE w.id = ?
+    """, (worklog_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Work log not found.")
 
-    # Permissions: Only creator or admin can edit
-    if not current_user.is_staff and current_user.id != row["user_id"]:
+    require_project_access(conn, current_user, row["project_id"])
+
+    # Permissions: Only creator or admin/superadmin can edit
+    if not (current_user.is_staff or current_user.is_superuser) and current_user.id != row["user_id"]:
         raise HTTPException(status_code=403, detail="Forbidden: You can only edit your own work logs.")
 
     from app.services import update_work_log
@@ -1373,26 +2013,71 @@ def worklog_edit(
     except ValidationError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
+    issue_key = f"{row['project_key']}-{row['number']}"
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="UPDATE",
+        entity_type="work_log",
+        entity_id=worklog_id,
+        entity_key=issue_key,
+        project_id=row["project_id"],
+        issue_id=row["issue_id"],
+        summary=f"Edited work log #{worklog_id} on {issue_key}",
+        details={
+            "from": {"date": row["date"], "hours": row["hours"], "note": row["note"]},
+            "to": {"date": date, "hours": hours, "note": note},
+        },
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
+
     target = safe_redirect_url(return_url, f"/issues/{row['issue_id']}")
     return RedirectResponse(target, status_code=303)
 
 @app.post("/worklogs/{worklog_id}/delete")
 def worklog_delete(
     worklog_id: int,
+    request: Request,
     issue_id: Optional[int] = Form(None),
     return_url: Optional[str] = Form(None),
     current_user: User = Depends(require_user),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    row = conn.execute("SELECT * FROM work_logs WHERE id = ?", (worklog_id,)).fetchone()
+    row = conn.execute("""
+        SELECT w.*, i.project_id, i.number, p.key as project_key
+        FROM work_logs w
+        JOIN issues i ON w.issue_id = i.id
+        JOIN projects p ON i.project_id = p.id
+        WHERE w.id = ?
+    """, (worklog_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Work log not found.")
 
-    # Permissions: Only creator or admin can delete
-    if not current_user.is_staff and current_user.id != row["user_id"]:
+    require_project_access(conn, current_user, row["project_id"])
+
+    # Permissions: Only creator or admin/superadmin can delete
+    if not (current_user.is_staff or current_user.is_superuser) and current_user.id != row["user_id"]:
         raise HTTPException(status_code=403, detail="Forbidden: You can only delete your own work logs.")
 
+    issue_key = f"{row['project_key']}-{row['number']}"
     delete_work_log(conn, worklog_id)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="DELETE",
+        entity_type="work_log",
+        entity_id=worklog_id,
+        entity_key=issue_key,
+        project_id=row["project_id"],
+        issue_id=row["issue_id"],
+        summary=f"Deleted work log #{worklog_id} ({row['hours']}h on {row['date']}) on {issue_key}",
+        details={"date": row["date"], "hours": row["hours"], "note": row["note"]},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     default_dest = f"/issues/{issue_id}" if issue_id else f"/issues/{row['issue_id']}"
     target = safe_redirect_url(return_url, default_dest)
     return RedirectResponse(target, status_code=303)
@@ -1420,14 +2105,28 @@ def my_work_page(
     """, (current_user.id, this_monday.isoformat(), this_sunday.isoformat())).fetchone()
     hours_this_week = round(float(row_hours["total"]), 2)
 
-    # My open issues (todo, in_progress) grouped by project
-    rows_issues = conn.execute("""
-        SELECT i.*, p.id as p_id, p.key as project_key, p.name as project_name
-        FROM issues i
-        JOIN projects p ON i.project_id = p.id
-        WHERE i.assignee_id = ? AND i.status IN ('todo', 'in_progress')
-        ORDER BY p.name ASC, i.number ASC
-    """, (current_user.id,)).fetchall()
+    accessible_ids = get_accessible_project_ids(conn, current_user)
+
+    # My open issues (todo, in_progress) grouped by project (filtered by project access)
+    if accessible_ids is None:
+        rows_issues = conn.execute("""
+            SELECT i.*, p.id as p_id, p.key as project_key, p.name as project_name
+            FROM issues i
+            JOIN projects p ON i.project_id = p.id
+            WHERE i.assignee_id = ? AND i.status IN ('todo', 'in_progress')
+            ORDER BY p.name ASC, i.number ASC
+        """, (current_user.id,)).fetchall()
+    elif accessible_ids:
+        placeholders = ",".join("?" for _ in accessible_ids)
+        rows_issues = conn.execute(f"""
+            SELECT i.*, p.id as p_id, p.key as project_key, p.name as project_name
+            FROM issues i
+            JOIN projects p ON i.project_id = p.id
+            WHERE i.assignee_id = ? AND i.status IN ('todo', 'in_progress') AND i.project_id IN ({placeholders})
+            ORDER BY p.name ASC, i.number ASC
+        """, [current_user.id] + accessible_ids).fetchall()
+    else:
+        rows_issues = []
 
     project_map: Dict[int, Dict[str, Any]] = {}
     total_open_issues = len(rows_issues)
@@ -1451,14 +2150,27 @@ def my_work_page(
 
     project_groups = list(project_map.values())
 
-    # Loggable issues for quick log time dropdown: all issues in active projects
-    all_issues_rows = conn.execute("""
-        SELECT i.id, i.number, i.title, i.assignee_id, p.key as project_key
-        FROM issues i
-        JOIN projects p ON i.project_id = p.id
-        WHERE p.is_archived = 0
-        ORDER BY (i.assignee_id = ?) DESC, p.key ASC, i.number ASC
-    """, (current_user.id,)).fetchall()
+    # Loggable issues for quick log time dropdown: active accessible projects only
+    if accessible_ids is None:
+        all_issues_rows = conn.execute("""
+            SELECT i.id, i.number, i.title, i.assignee_id, p.key as project_key
+            FROM issues i
+            JOIN projects p ON i.project_id = p.id
+            WHERE p.is_archived = 0
+            ORDER BY (i.assignee_id = ?) DESC, p.key ASC, i.number ASC
+        """, (current_user.id,)).fetchall()
+    elif accessible_ids:
+        placeholders = ",".join("?" for _ in accessible_ids)
+        all_issues_rows = conn.execute(f"""
+            SELECT i.id, i.number, i.title, i.assignee_id, p.key as project_key
+            FROM issues i
+            JOIN projects p ON i.project_id = p.id
+            WHERE p.is_archived = 0 AND i.project_id IN ({placeholders})
+            ORDER BY (i.assignee_id = ?) DESC, p.key ASC, i.number ASC
+        """, accessible_ids + [current_user.id]).fetchall()
+    else:
+        all_issues_rows = []
+
     loggable_issues = [
         {"id": r["id"], "key": f"{r['project_key']}-{r['number']}", "title": r["title"], "assignee_id": r["assignee_id"], "project_key": r["project_key"]}
         for r in all_issues_rows
@@ -1474,6 +2186,7 @@ def my_work_page(
 
 @app.post("/my-work/quick-log")
 def my_work_quick_log(
+    request: Request,
     issue_id: int = Form(...),
     date: str = Form(...),
     hours: str = Form(...),
@@ -1482,7 +2195,27 @@ def my_work_quick_log(
     conn: sqlite3.Connection = Depends(get_db)
 ):
     try:
-        create_work_log(conn, issue_id, current_user.id, date, hours, note)
+        issue = get_issue_by_id(conn, issue_id)
+    except ValidationError:
+        raise HTTPException(status_code=404, detail="Issue not found.")
+    require_project_access(conn, current_user, issue.project_id)
+    try:
+        wl = create_work_log(conn, issue_id, current_user.id, date, hours, note)
+        record_audit_log(
+            conn,
+            actor=current_user,
+            action="CREATE",
+            entity_type="work_log",
+            entity_id=wl.id,
+            entity_key=issue.key,
+            project_id=issue.project_id,
+            issue_id=issue_id,
+            summary=f"Quick-logged {wl.hours}h on {issue.key} for {wl.date}",
+            details={"hours": wl.hours, "date": wl.date, "note": wl.note},
+            ip_address=get_client_ip(request),
+            method="POST",
+            path=request.url.path,
+        )
         return RedirectResponse("/my-work?message=Time+logged+successfully", status_code=303)
     except ValidationError as e:
         return RedirectResponse(f"/my-work?error={str(e)}", status_code=303)
@@ -1511,7 +2244,7 @@ def team_dashboard(
     effective_end = end_date or this_sunday.isoformat()
 
     # Table per person: hours logged in range, open issues, in-progress issues, overdue issues
-    users_rows = conn.execute("SELECT id, username, full_name, is_staff FROM users ORDER BY is_staff DESC, username ASC").fetchall()
+    users_rows = conn.execute("SELECT id, username, full_name, is_staff, is_superuser FROM users ORDER BY is_superuser DESC, is_staff DESC, username ASC").fetchall()
     members_summary = []
     for u in users_rows:
         uid = u["id"]
@@ -1546,6 +2279,7 @@ def team_dashboard(
             "username": u["username"],
             "full_name": u["full_name"],
             "is_staff": bool(u["is_staff"]),
+            "is_superuser": bool(dict(u).get("is_superuser", 0)),
             "hours_logged": hours_logged,
             "open_issues": open_count,
             "in_progress_issues": prog_count,
@@ -1702,6 +2436,18 @@ def account_password_post(
         return render("auth/change_password.html", request, {"error": "New passwords do not match."}, current_user)
 
     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), current_user.id))
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="CHANGE_PASSWORD",
+        entity_type="user",
+        entity_id=current_user.id,
+        entity_key=f"@{current_user.username}",
+        summary=f"User @{current_user.username} changed their own password",
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse("/account/password?message=Password+updated+successfully", status_code=303)
 
 @app.get("/admin/users", response_class=HTMLResponse)
@@ -1710,15 +2456,34 @@ def admin_users_list(
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
-    rows = conn.execute("SELECT * FROM users ORDER BY is_active DESC, is_staff DESC, username ASC").fetchall()
+    rows = conn.execute(
+        "SELECT * FROM users ORDER BY is_active DESC, is_superuser DESC, is_staff DESC, username ASC"
+    ).fetchall()
     users = [
         User(
             id=r["id"], username=r["username"], password_hash="", email=r["email"],
             full_name=r["full_name"], is_staff=bool(r["is_staff"]),
+            is_superuser=bool(dict(r).get("is_superuser", 0)),
             is_active=bool(dict(r).get("is_active", 1)), created_at=r["created_at"]
         ) for r in rows
     ]
-    return render("admin/users.html", request, {"users": users}, current_user)
+    proj_rows = conn.execute("SELECT id, key, name, is_archived FROM projects ORDER BY is_archived ASC, name ASC").fetchall()
+    projects_list = [
+        Project(id=p["id"], key=p["key"], name=p["name"], is_archived=bool(p["is_archived"]))
+        for p in proj_rows
+    ]
+    proj_key_map = {p.id: p.key for p in projects_list}
+    user_projects_map: Dict[int, List[int]] = {}
+    pm_rows = conn.execute("SELECT user_id, project_id FROM project_members").fetchall()
+    for pm in pm_rows:
+        user_projects_map.setdefault(pm["user_id"], []).append(pm["project_id"])
+
+    return render("admin/users.html", request, {
+        "users": users,
+        "projects_list": projects_list,
+        "proj_key_map": proj_key_map,
+        "user_projects_map": user_projects_map,
+    }, current_user)
 
 @app.post("/admin/users/new", response_class=HTMLResponse)
 def admin_users_create(
@@ -1728,9 +2493,14 @@ def admin_users_create(
     full_name: str = Form(""),
     email: str = Form(""),
     is_staff: Optional[str] = Form(None),
+    project_ids: List[int] = Form(default=[]),
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
+    wants_admin = bool(is_staff)
+    if wants_admin and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Forbidden: Only Super Admin can create administrator accounts.")
+
     username_clean = username.strip().lower()
     email_clean = email.strip()
     if not username_clean:
@@ -1747,39 +2517,274 @@ def admin_users_create(
             return RedirectResponse("/admin/users?error=Email+address+already+in+use", status_code=303)
 
     pw_hash = hash_password(password)
-    conn.execute(
-        "INSERT INTO users (username, password_hash, full_name, email, is_staff, is_active) VALUES (?, ?, ?, ?, ?, 1)",
-        (username_clean, pw_hash, full_name.strip(), email_clean, 1 if is_staff else 0)
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT INTO users (username, password_hash, full_name, email, is_staff, is_superuser, is_active) VALUES (?, ?, ?, ?, ?, 0, 1)",
+        (username_clean, pw_hash, full_name.strip(), email_clean, 1 if wants_admin else 0)
     )
+    new_user_id = cursor.lastrowid
+    role_str = "ADMIN" if wants_admin else "MEMBER"
+    ip = get_client_ip(request)
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="CREATE",
+        entity_type="user",
+        entity_id=new_user_id,
+        entity_key=f"@{username_clean}",
+        summary=f"Created {role_str} user @{username_clean}",
+        details={"username": username_clean, "full_name": full_name.strip(), "email": email_clean, "role": role_str},
+        ip_address=ip,
+        method="POST",
+        path=request.url.path,
+    )
+
+    if not wants_admin and project_ids:
+        proj_rows = conn.execute("SELECT id, key FROM projects").fetchall()
+        proj_map = {p["id"]: p["key"] for p in proj_rows}
+        for pid in set(project_ids):
+            if pid in proj_map and grant_project_access(conn, pid, new_user_id, current_user.id):
+                record_audit_log(
+                    conn,
+                    actor=current_user,
+                    action="GRANT_ACCESS",
+                    entity_type="project_member",
+                    entity_id=new_user_id,
+                    entity_key=f"{proj_map[pid]}:@{username_clean}",
+                    project_id=pid,
+                    summary=f"Granted @{username_clean} access to project {proj_map[pid]}",
+                    ip_address=ip,
+                    method="POST",
+                    path=request.url.path,
+                )
+
     return RedirectResponse("/admin/users?message=User+created+successfully", status_code=303)
+
+@app.post("/admin/users/{user_id}/role")
+def admin_users_update_role(
+    user_id: int,
+    request: Request,
+    role: str = Form(...),
+    current_user: User = Depends(require_superadmin),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    row = conn.execute("SELECT id, username, is_staff, is_superuser FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="User not found.")
+    if row["is_superuser"]:
+        return RedirectResponse("/admin/users?error=Cannot+change+role+of+Super+Admin", status_code=303)
+    if role not in ("admin", "member"):
+        return RedirectResponse("/admin/users?error=Invalid+role", status_code=303)
+
+    new_staff = 1 if role == "admin" else 0
+    old_role_str = "ADMIN" if row["is_staff"] else "MEMBER"
+    new_role_str = "ADMIN" if new_staff else "MEMBER"
+    conn.execute("UPDATE users SET is_staff = ? WHERE id = ?", (new_staff, user_id))
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="UPDATE_ROLE",
+        entity_type="user",
+        entity_id=user_id,
+        entity_key=f"@{row['username']}",
+        summary=f"Changed @{row['username']} role from {old_role_str} to {new_role_str}",
+        details={"from": old_role_str, "to": new_role_str},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
+    return RedirectResponse(f"/admin/users?message=Updated+@{row['username']}+role+to+{new_role_str}", status_code=303)
+
+@app.post("/admin/users/{user_id}/projects")
+def admin_users_update_projects(
+    user_id: int,
+    request: Request,
+    project_ids: List[int] = Form(default=[]),
+    current_user: User = Depends(require_admin),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    u_row = conn.execute("SELECT id, username, is_staff, is_superuser FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not u_row:
+        raise HTTPException(status_code=404, detail="User not found.")
+    if u_row["is_staff"] or u_row["is_superuser"]:
+        return RedirectResponse("/admin/users?message=Admins+and+Super+Admins+have+access+to+all+projects", status_code=303)
+
+    proj_rows = conn.execute("SELECT id, key FROM projects").fetchall()
+    proj_map = {p["id"]: p["key"] for p in proj_rows}
+    desired_ids = {pid for pid in project_ids if pid in proj_map}
+    current_ids = set(get_user_project_ids(conn, user_id))
+
+    added = desired_ids - current_ids
+    removed = current_ids - desired_ids
+    ip = get_client_ip(request)
+    for pid in sorted(added):
+        if grant_project_access(conn, pid, user_id, current_user.id):
+            record_audit_log(
+                conn,
+                actor=current_user,
+                action="GRANT_ACCESS",
+                entity_type="project_member",
+                entity_id=user_id,
+                entity_key=f"{proj_map[pid]}:@{u_row['username']}",
+                project_id=pid,
+                summary=f"Granted @{u_row['username']} access to project {proj_map[pid]}",
+                ip_address=ip,
+                method="POST",
+                path=request.url.path,
+            )
+    for pid in sorted(removed):
+        if revoke_project_access(conn, pid, user_id):
+            record_audit_log(
+                conn,
+                actor=current_user,
+                action="REVOKE_ACCESS",
+                entity_type="project_member",
+                entity_id=user_id,
+                entity_key=f"{proj_map[pid]}:@{u_row['username']}",
+                project_id=pid,
+                summary=f"Revoked @{u_row['username']} access from project {proj_map[pid]}",
+                ip_address=ip,
+                method="POST",
+                path=request.url.path,
+            )
+    return RedirectResponse(f"/admin/users?message=Updated+project+access+for+@{u_row['username']}", status_code=303)
 
 @app.post("/admin/users/{user_id}/reset-password")
 def admin_users_reset_password(
     user_id: int,
+    request: Request,
     new_password: str = Form(...),
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
     if len(new_password) < 8:
         return RedirectResponse("/admin/users?error=Password+must+be+at+least+8+characters", status_code=303)
-    row = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = conn.execute("SELECT id, username, is_staff, is_superuser FROM users WHERE id = ?", (user_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="User not found.")
+    if (row["is_staff"] or row["is_superuser"]) and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Forbidden: Only Super Admin can reset an administrator's password.")
     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(new_password), user_id))
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="RESET_PASSWORD",
+        entity_type="user",
+        entity_id=user_id,
+        entity_key=f"@{row['username']}",
+        summary=f"Reset password for @{row['username']}",
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse("/admin/users?message=Password+reset+successfully", status_code=303)
 
 @app.post("/admin/users/{user_id}/toggle-active")
 def admin_users_toggle_active(
     user_id: int,
+    request: Request,
     current_user: User = Depends(require_admin),
     conn: sqlite3.Connection = Depends(get_db)
 ):
     if user_id == current_user.id:
         return RedirectResponse("/admin/users?error=You+cannot+disable+your+own+account", status_code=303)
-    row = conn.execute("SELECT id, is_active FROM users WHERE id = ?", (user_id,)).fetchone()
+    row = conn.execute("SELECT id, username, is_active, is_staff, is_superuser FROM users WHERE id = ?", (user_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="User not found.")
+    if row["is_superuser"]:
+        raise HTTPException(status_code=403, detail="Forbidden: Super Admin account cannot be disabled.")
+    if row["is_staff"] and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Forbidden: Only Super Admin can disable or enable an administrator.")
+
     next_state = 0 if row["is_active"] else 1
     conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (next_state, user_id))
     status_msg = "User+enabled" if next_state else "User+disabled"
+    record_audit_log(
+        conn,
+        actor=current_user,
+        action="TOGGLE_ACTIVE",
+        entity_type="user",
+        entity_id=user_id,
+        entity_key=f"@{row['username']}",
+        summary=f"{'Enabled' if next_state else 'Disabled'} user @{row['username']}",
+        details={"is_active": bool(next_state)},
+        ip_address=get_client_ip(request),
+        method="POST",
+        path=request.url.path,
+    )
     return RedirectResponse(f"/admin/users?message={status_msg}", status_code=303)
+
+
+# ---------------------------------------------------------------------------
+# Audit Logs Viewer (Admin & Super Admin)
+# ---------------------------------------------------------------------------
+
+@app.get("/admin/audit-logs", response_class=HTMLResponse)
+def admin_audit_logs(
+    request: Request,
+    actor_id: Optional[str] = None,
+    action_group: Optional[str] = None,
+    entity_type: Optional[str] = None,
+    project_id: Optional[str] = None,
+    q: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    page: int = Query(1, ge=1),
+    current_user: User = Depends(require_admin),
+    conn: sqlite3.Connection = Depends(get_db)
+):
+    aid = int(actor_id) if actor_id and actor_id.isdigit() else None
+    pid = int(project_id) if project_id and project_id.isdigit() else None
+    per_page = 50
+    offset = (page - 1) * per_page
+
+    logs, total_count = get_audit_logs(
+        conn,
+        actor_id=aid,
+        action_group=action_group,
+        entity_type=entity_type,
+        project_id=pid,
+        q=q,
+        start_date=start_date,
+        end_date=end_date,
+        limit=per_page,
+        offset=offset,
+    )
+    total_pages = max(1, (total_count + per_page - 1) // per_page)
+
+    users_rows = conn.execute("SELECT id, username, full_name FROM users ORDER BY username ASC").fetchall()
+    users = [User(id=r["id"], username=r["username"], password_hash="", full_name=r["full_name"]) for r in users_rows]
+
+    proj_rows = conn.execute("SELECT id, key, name FROM projects ORDER BY name ASC").fetchall()
+    projects = [Project(id=r["id"], key=r["key"], name=r["name"]) for r in proj_rows]
+
+    filter_params = {
+        k: v for k, v in {
+            "actor_id": actor_id,
+            "action_group": action_group,
+            "entity_type": entity_type,
+            "project_id": project_id,
+            "q": q,
+            "start_date": start_date,
+            "end_date": end_date,
+        }.items() if v
+    }
+
+    return render("admin/audit_logs.html", request, {
+        "logs": logs,
+        "total_count": total_count,
+        "page": page,
+        "total_pages": total_pages,
+        "users": users,
+        "projects": projects,
+        "filters": {
+            "actor_id": aid,
+            "action_group": action_group or "",
+            "entity_type": entity_type or "",
+            "project_id": pid,
+            "q": q or "",
+            "start_date": start_date or "",
+            "end_date": end_date or "",
+        },
+        "query_string": urlencode(filter_params),
+    }, current_user)

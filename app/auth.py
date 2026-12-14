@@ -67,13 +67,15 @@ def verify_session(cookie_value: str) -> Optional[int]:
 
 def _row_to_user(row: sqlite3.Row) -> User:
     row_dict = dict(row)
+    is_sup = bool(row_dict.get("is_superuser", 0))
     return User(
         id=row_dict["id"],
         username=row_dict["username"],
         password_hash=row_dict["password_hash"],
         email=row_dict["email"],
         full_name=row_dict["full_name"],
-        is_staff=bool(row_dict["is_staff"]),
+        is_staff=bool(row_dict["is_staff"]) or is_sup,
+        is_superuser=is_sup,
         is_active=bool(row_dict.get("is_active", 1)),
         created_at=row_dict["created_at"]
     )

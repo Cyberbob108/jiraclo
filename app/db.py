@@ -40,6 +40,7 @@ def init_db(db_path: Path | str | None = None) -> None:
             email TEXT DEFAULT '',
             full_name TEXT DEFAULT '',
             is_staff INTEGER NOT NULL DEFAULT 0,
+            is_superuser INTEGER NOT NULL DEFAULT 0,
             is_active INTEGER NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
@@ -52,6 +53,14 @@ def init_db(db_path: Path | str | None = None) -> None:
             is_archived INTEGER NOT NULL DEFAULT 0,
             next_issue_number INTEGER NOT NULL DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
+        CREATE TABLE IF NOT EXISTS project_members (
+            project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            granted_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (project_id, user_id)
         );
 
         CREATE TABLE IF NOT EXISTS sprints (
@@ -124,6 +133,25 @@ def init_db(db_path: Path | str | None = None) -> None:
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS audit_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT NOT NULL,
+            actor_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+            actor_username TEXT DEFAULT '',
+            actor_role TEXT DEFAULT '',
+            action TEXT NOT NULL,
+            entity_type TEXT NOT NULL,
+            entity_id INTEGER,
+            entity_key TEXT DEFAULT '',
+            project_id INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+            issue_id INTEGER REFERENCES issues(id) ON DELETE SET NULL,
+            summary TEXT NOT NULL,
+            details TEXT DEFAULT '',
+            ip_address TEXT DEFAULT '',
+            method TEXT DEFAULT '',
+            path TEXT DEFAULT ''
+        );
+
         CREATE INDEX IF NOT EXISTS idx_issues_project ON issues(project_id);
         CREATE INDEX IF NOT EXISTS idx_issues_parent ON issues(parent_id);
         CREATE INDEX IF NOT EXISTS idx_issues_assignee ON issues(assignee_id);
@@ -133,6 +161,13 @@ def init_db(db_path: Path | str | None = None) -> None:
         CREATE INDEX IF NOT EXISTS idx_worklogs_user ON work_logs(user_id);
         CREATE INDEX IF NOT EXISTS idx_worklogs_date ON work_logs(date);
         CREATE INDEX IF NOT EXISTS idx_sprints_project ON sprints(project_id);
+        CREATE INDEX IF NOT EXISTS idx_project_members_user ON project_members(user_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_logs(timestamp DESC);
+        CREATE INDEX IF NOT EXISTS idx_audit_actor ON audit_logs(actor_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_project ON audit_logs(project_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_issue ON audit_logs(issue_id);
+        CREATE INDEX IF NOT EXISTS idx_audit_action ON audit_logs(action);
         """)
 
         # Migration: Add any missing columns to issues if table was created in an older schema
@@ -157,6 +192,21 @@ def init_db(db_path: Path | str | None = None) -> None:
             conn.execute("ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;")
         except sqlite3.OperationalError:
             pass
+
+        try:
+            conn.execute("ALTER TABLE users ADD COLUMN is_superuser INTEGER NOT NULL DEFAULT 0;")
+        except sqlite3.OperationalError:
+            pass
+
+        # Upgrade migration: if an existing DB has staff admins but no superuser yet,
+        # promote the primary admin user ('admin' or first staff user) to Super Admin.
+        sup_count = conn.execute("SELECT COUNT(*) as c FROM users WHERE is_superuser = 1").fetchone()["c"]
+        if sup_count == 0:
+            primary_admin = conn.execute(
+                "SELECT id FROM users WHERE is_staff = 1 ORDER BY (LOWER(username) = 'admin') DESC, id ASC LIMIT 1"
+            ).fetchone()
+            if primary_admin:
+                conn.execute("UPDATE users SET is_superuser = 1 WHERE id = ?", (primary_admin["id"],))
 
         try:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_issues_sprint ON issues(sprint_id);")

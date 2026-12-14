@@ -58,5 +58,33 @@
       </div>
     </form>
   </div>
+
+  {% if project %}
+  <div class="card" style="margin-top: 1.5rem;">
+    <h3 style="margin-top: 0; font-size: 1.05rem;">Team Access (Project Members)</h3>
+    <p style="color: #64748b; font-size: 0.85rem; margin-top: 0;">
+      Cross-team members only see and access this project if granted below. Super Admins and Admins automatically have access to all projects.
+    </p>
+
+    <form method="POST" action="/projects/{{ project.id }}/members">
+      {% if members %}
+      <div style="border: 1px solid #e2e8f0; border-radius: 4px; padding: 0.75rem; margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.5rem;">
+        {% for m in members %}
+        <label style="display: flex; align-items: center; gap: 0.6rem; cursor: pointer; font-size: 0.9rem;">
+          <input type="checkbox" name="user_ids" value="{{ m.id }}" {% if m.id in granted_member_ids %}checked{% endif %}>
+          <span><strong>{{ m.display_name }}</strong> <span style="color: #64748b;">(@{{ m.username }}{% if m.email %} · {{ m.email }}{% endif %})</span></span>
+        </label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p style="color: #64748b; font-size: 0.85rem;">No regular team members exist yet. Create members in <a href="/admin/users">User Management</a>.</p>
+      {% endif %}
+
+      <div style="display: flex; justify-content: flex-end;">
+        <button type="submit" class="btn btn-primary">Save Project Access</button>
+      </div>
+    </form>
+  </div>
+  {% endif %}
 </div>
 {% endblock %}

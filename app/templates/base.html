@@ -772,7 +772,10 @@
           {% if project %}
           <a href="/projects/{{ project.id }}/reports">{{ project.key }} Reports</a>
           {% endif %}
+          {% if current_user and (current_user.is_staff or current_user.is_superuser) %}
           <a href="/dashboard">Executive Rollup</a>
+          <a href="/admin/audit-logs">Audit Logs</a>
+          {% endif %}
         </div>
       </div>
 
@@ -794,7 +797,8 @@
       <span class="icon-btn" title="Notifications">🔔</span>
       <span class="icon-btn" title="Help">❓</span>
       
-      {% if current_user and current_user.is_staff %}
+      {% if current_user and (current_user.is_staff or current_user.is_superuser) %}
+      <a href="/admin/audit-logs" class="icon-btn" title="Audit Logs">📜</a>
       <a href="/admin/users" class="icon-btn" title="Administration Settings">⚙️</a>
       {% endif %}
 
@@ -812,16 +816,23 @@
         <div class="nav-dropdown" style="right: 0; left: auto;">
           <div style="padding: 6px 16px; font-weight: 600; font-size: 13px; color: #172b4d;">
             {{ current_user.display_name }}
-            {% if current_user.is_staff %}<span style="font-size: 10px; background: #fee2e2; color: #de350b; padding: 1px 5px; border-radius: 3px; margin-left: 4px;">ADMIN</span>{% endif %}
+            {% if current_user.is_superuser %}
+            <span style="font-size: 10px; background: #ede9fe; color: #5b21b6; padding: 1px 5px; border-radius: 3px; margin-left: 4px;">SUPER ADMIN</span>
+            {% elif current_user.is_staff %}
+            <span style="font-size: 10px; background: #fee2e2; color: #de350b; padding: 1px 5px; border-radius: 3px; margin-left: 4px;">ADMIN</span>
+            {% else %}
+            <span style="font-size: 10px; background: #e2e8f0; color: #475569; padding: 1px 5px; border-radius: 3px; margin-left: 4px;">MEMBER</span>
+            {% endif %}
           </div>
           <div style="padding: 0 16px 6px 16px; font-size: 11.5px; color: #6b778c;">
             @{{ current_user.username }}
           </div>
           <div class="nav-dropdown-divider"></div>
           <a href="/my-work">My Work</a>
+          {% if current_user.is_staff or current_user.is_superuser %}
           <a href="/dashboard">Dashboard</a>
-          {% if current_user.is_staff %}
           <a href="/admin/users">User Management</a>
+          <a href="/admin/audit-logs">Audit Logs</a>
           {% endif %}
           <a href="/account/password">Change Password</a>
           <div class="nav-dropdown-divider"></div>
@@ -908,10 +919,14 @@
 
       <!-- Sidebar Footer -->
       <div class="sidebar-footer">
+        {% if current_user and (current_user.is_staff or current_user.is_superuser) %}
         <a href="/projects/{{ (project or issue).project_id or (project or issue).id }}/edit">
           <span>⚙️</span>
           <span>Project settings</span>
         </a>
+        {% else %}
+        <span style="font-size: 12px; color: #6b778c;">Project member</span>
+        {% endif %}
         <button type="button" class="sidebar-collapse-btn" onclick="toggleSidebar()" title="Collapse sidebar">
           ◀
         </button>

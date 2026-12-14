@@ -1,13 +1,15 @@
 from datetime import date, timedelta
 from app.db import get_connection, init_db
 from app.auth import hash_password
-from app.services import create_project, create_issue, create_work_log
+from app.services import create_project, create_issue, create_work_log, grant_project_access
 
 def seed_demo_data(db_path=None, force=False) -> None:
     init_db(db_path)
     conn = get_connection(db_path)
     try:
         if force:
+            conn.execute("DELETE FROM audit_logs")
+            conn.execute("DELETE FROM project_members")
             conn.execute("DELETE FROM work_logs")
             conn.execute("DELETE FROM comments")
             conn.execute("DELETE FROM strategies")
@@ -24,19 +26,19 @@ def seed_demo_data(db_path=None, force=False) -> None:
 
 
         print("Seeding demo data...")
-        # 1 Admin, Venkatesh, Pritish, Jatin, Priyanshu
+        # 1 Super Admin, 1 Admin (Venkatesh), and Members (Pritish, Jatin, Priyanshu)
         pw = hash_password("password123")
         users_to_create = [
-            ("admin", pw, "admin@mymitraa.com", "System Admin", 1),
-            ("venkatesh", pw, "venkatesh@mymitraa.com", "Venkatesh", 1),
-            ("pritish", pw, "pritish@mymitraa.com", "Pritish", 0),
-            ("jatin", pw, "jatin@mymitraa.com", "Jatin", 0),
-            ("priyanshu", pw, "priyanshu@mymitraa.com", "Priyanshu", 0),
+            ("admin", pw, "admin@mymitraa.com", "System Super Admin", 1, 1),
+            ("venkatesh", pw, "venkatesh@mymitraa.com", "Venkatesh", 1, 0),
+            ("pritish", pw, "pritish@mymitraa.com", "Pritish", 0, 0),
+            ("jatin", pw, "jatin@mymitraa.com", "Jatin", 0, 0),
+            ("priyanshu", pw, "priyanshu@mymitraa.com", "Priyanshu", 0, 0),
         ]
-        for username, password_hash, email, full_name, is_staff in users_to_create:
+        for username, password_hash, email, full_name, is_staff, is_superuser in users_to_create:
             conn.execute(
-                "INSERT INTO users (username, password_hash, email, full_name, is_staff) VALUES (?, ?, ?, ?, ?)",
-                (username, password_hash, email, full_name, is_staff)
+                "INSERT INTO users (username, password_hash, email, full_name, is_staff, is_superuser) VALUES (?, ?, ?, ?, ?, ?)",
+                (username, password_hash, email, full_name, is_staff, is_superuser)
             )
 
         admin_id = conn.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()["id"]

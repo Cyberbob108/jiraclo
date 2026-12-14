@@ -70,7 +70,7 @@
             {{ m.full_name or m.username }}
           </a>
           <span style="color: #64748b; font-size: 0.8rem; margin-left: 0.35rem;">(@{{ m.username }})</span>
-          {% if m.is_staff %}<span class="badge-admin">ADMIN</span>{% endif %}
+          {% if m.is_superuser %}<span class="badge-admin" style="background: #ede9fe; color: #5b21b6;">SUPER ADMIN</span>{% elif m.is_staff %}<span class="badge-admin">ADMIN</span>{% endif %}
         </td>
         <td style="text-align: right; font-weight: 700; font-size: 0.95rem; color: #0284c7;">
           <a href="/dashboard/user/{{ m.user_id }}?start_date={{ start_date }}&end_date={{ end_date }}" style="color: inherit; text-decoration: none;">

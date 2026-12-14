@@ -60,7 +60,13 @@
       </tr>
       {% else %}
       <tr>
-        <td colspan="5" style="text-align: center; color: #6b778c; padding: 2rem;">No projects found.</td>
+        <td colspan="5" style="text-align: center; color: #6b778c; padding: 2rem;">
+          {% if current_user.is_staff or current_user.is_superuser %}
+          No projects found. Click <strong>+ Create Project</strong> to create one.
+          {% else %}
+          No projects assigned to you yet. Ask an Admin or Super Admin to grant you project access.
+          {% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>

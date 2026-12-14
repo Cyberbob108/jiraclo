@@ -6,16 +6,15 @@
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
   <div>
     <h1 style="margin: 0; font-size: 1.75rem;">User Management</h1>
-    <p style="color: #64748b; margin: 0.25rem 0 0 0;">Create and manage team members, passwords, and access status</p>
+    <p style="color: #64748b; margin: 0.25rem 0 0 0;">
+      Create team members, assign project access, and manage account status.
+      {% if not current_user.is_superuser %}
+      <span style="color: #475569;">(Only Super Admin can create or modify Administrators.)</span>
+      {% endif %}
+    </p>
   </div>
+  <a href="/admin/audit-logs" class="btn-j" style="font-size: 13px;">📜 View Audit Logs</a>
 </div>
-
-{% if message %}
-<div class="alert alert-success">{{ message }}</div>
-{% endif %}
-{% if error %}
-<div class="alert alert-error">{{ error }}</div>
-{% endif %}
 
 <div style="display: grid; grid-template-columns: 2.3fr 1fr; gap: 1.5rem; align-items: start;">
   <!-- Users List -->
@@ -27,25 +26,45 @@
     <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
       <thead>
         <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
-          <th style="padding: 8px 12px; text-align: left;">Username</th>
-          <th style="padding: 8px 12px; text-align: left;">Full Name</th>
-          <th style="padding: 8px 12px; text-align: left;">Email</th>
+          <th style="padding: 8px 12px; text-align: left;">User</th>
           <th style="padding: 8px 12px; text-align: left;">Role</th>
+          <th style="padding: 8px 12px; text-align: left;">Project Access</th>
           <th style="padding: 8px 12px; text-align: left;">Status</th>
           <th style="padding: 8px 12px; text-align: right;">Actions</th>
         </tr>
       </thead>
       <tbody>
         {% for u in users %}
-        <tr style="border-bottom: 1px solid #f1f5f9;">
-          <td style="padding: 10px 12px; font-weight: 600;">{{ u.username }}</td>
-          <td style="padding: 10px 12px;">{{ u.full_name or '—' }}</td>
-          <td style="padding: 10px 12px; color: #64748b; font-size: 0.85rem;">{{ u.email or '—' }}</td>
+        {% set u_pids = user_projects_map.get(u.id, []) %}
+        <tr style="border-bottom: 1px solid #f1f5f9; vertical-align: top;">
           <td style="padding: 10px 12px;">
-            {% if u.is_staff %}
+            <div style="font-weight: 600; color: #0f172a;">{{ u.full_name or u.username }}</div>
+            <div style="font-size: 11.5px; color: #64748b;">@{{ u.username }}{% if u.email %} · {{ u.email }}{% endif %}</div>
+          </td>
+          <td style="padding: 10px 12px;">
+            {% if u.is_superuser %}
+            <span class="jira-status-badge" style="background: #ede9fe; color: #5b21b6;">SUPER ADMIN</span>
+            {% elif u.is_staff %}
             <span class="jira-status-badge" style="background: #fee2e2; color: #b91c1c;">ADMIN</span>
             {% else %}
             <span class="jira-status-badge" style="background: #e2e8f0; color: #475569;">MEMBER</span>
+            {% endif %}
+          </td>
+          <td style="padding: 10px 12px;">
+            {% if u.is_superuser or u.is_staff %}
+            <span style="font-size: 11.5px; color: #64748b;">All projects (automatic)</span>
+            {% else %}
+              {% if u_pids %}
+              <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                {% for pid in u_pids %}
+                <span style="background: #e0f2fe; color: #0369a1; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 600;">
+                  {{ proj_key_map.get(pid, pid) }}
+                </span>
+                {% endfor %}
+              </div>
+              {% else %}
+              <span style="font-size: 11.5px; color: #94a3b8;">None granted</span>
+              {% endif %}
             {% endif %}
           </td>
           <td style="padding: 10px 12px;">
@@ -56,21 +75,61 @@
             {% endif %}
           </td>
           <td style="padding: 10px 12px; text-align: right; white-space: nowrap;">
-            <button type="button" class="btn-j" style="font-size: 12px; padding: 3px 8px;" onclick="toggleResetForm('reset-{{ u.id }}')">
+            {% set can_manage_target = current_user.is_superuser or (not u.is_staff and not u.is_superuser) %}
+            {% if not u.is_staff and not u.is_superuser %}
+            <button type="button" class="btn-j" style="font-size: 12px; padding: 3px 8px;" onclick="toggleInlineForm('projects-{{ u.id }}')">
+              Projects
+            </button>
+            {% endif %}
+
+            {% if current_user.is_superuser and not u.is_superuser %}
+            <form method="POST" action="/admin/users/{{ u.id }}/role" style="display: inline; margin: 0 0 0 4px;">
+              <input type="hidden" name="role" value="{{ 'member' if u.is_staff else 'admin' }}">
+              <button type="submit" class="btn-j" style="font-size: 12px; padding: 3px 8px;">
+                {% if u.is_staff %}Demote Member{% else %}Make Admin{% endif %}
+              </button>
+            </form>
+            {% endif %}
+
+            {% if can_manage_target %}
+            <button type="button" class="btn-j" style="font-size: 12px; padding: 3px 8px; margin-left: 4px;" onclick="toggleInlineForm('reset-{{ u.id }}')">
               Reset Password
             </button>
-            {% if u.id != current_user.id %}
+            {% endif %}
+
+            {% if u.id != current_user.id and not u.is_superuser and can_manage_target %}
             <form method="POST" action="/admin/users/{{ u.id }}/toggle-active" style="display: inline; margin: 0 0 0 4px;">
               <button type="submit" class="btn-j" style="font-size: 12px; padding: 3px 8px; color: {% if u.is_active %}#de350b{% else %}#00875a{% endif %};">
                 {% if u.is_active %}Disable{% else %}Enable{% endif %}
               </button>
             </form>
             {% endif %}
+
+            {% if can_manage_target %}
             <form id="reset-{{ u.id }}" method="POST" action="/admin/users/{{ u.id }}/reset-password" style="display: none; margin-top: 8px; gap: 6px; justify-content: flex-end; align-items: center;">
               <input type="password" name="new_password" minlength="8" required placeholder="New password (8+ chars)"
                      style="padding: 4px 8px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 4px; width: 175px;">
               <button type="submit" class="btn-j btn-j-primary" style="font-size: 12px; padding: 4px 10px;">Save</button>
             </form>
+            {% endif %}
+
+            {% if not u.is_staff and not u.is_superuser %}
+            <form id="projects-{{ u.id }}" method="POST" action="/admin/users/{{ u.id }}/projects"
+                  style="display: none; margin-top: 8px; padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; text-align: left; white-space: normal;">
+              <div style="font-size: 11.5px; font-weight: 600; margin-bottom: 6px; color: #334155;">Grant project access for @{{ u.username }}:</div>
+              <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
+                {% for p in projects_list %}
+                <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; cursor: pointer;">
+                  <input type="checkbox" name="project_ids" value="{{ p.id }}" {% if p.id in u_pids %}checked{% endif %}>
+                  <span>{{ p.key }}</span>
+                </label>
+                {% else %}
+                <span style="font-size: 12px; color: #64748b;">No projects exist yet.</span>
+                {% endfor %}
+              </div>
+              <button type="submit" class="btn-j btn-j-primary" style="font-size: 12px; padding: 3px 10px;">Save Access</button>
+            </form>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -113,12 +172,29 @@
                style="width: 100%; padding: 0.35rem 0.5rem; font-size: 0.85rem; border: 1px solid #cbd5e1; border-radius: 4px;">
       </div>
 
-      <div style="margin-bottom: 1.25rem;">
-        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer;">
+      {% if current_user.is_superuser %}
+      <div style="margin-bottom: 0.9rem; padding: 8px; background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 4px;">
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.85rem; cursor: pointer; font-weight: 500; color: #5b21b6;">
           <input type="checkbox" name="is_staff" value="1">
-          <span>Administrator (is_staff)</span>
+          <span>Grant Administrator Role (Admin)</span>
         </label>
+        <small style="display: block; color: #6b7280; margin-top: 2px; font-size: 11px;">Only Super Admin can create Administrators.</small>
       </div>
+      {% endif %}
+
+      {% if projects_list %}
+      <div style="margin-bottom: 1.15rem;">
+        <div style="font-size: 0.8rem; font-weight: 500; margin-bottom: 0.35rem;">Project Access (for Members):</div>
+        <div style="max-height: 130px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px; padding: 8px; display: flex; flex-direction: column; gap: 5px;">
+          {% for p in projects_list %}
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 12.5px; cursor: pointer;">
+            <input type="checkbox" name="project_ids" value="{{ p.id }}">
+            <span><strong>{{ p.key }}</strong> — {{ p.name }}</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
 
       <button type="submit" class="btn-j btn-j-primary" style="width: 100%; justify-content: center; padding: 0.5rem;">Create User</button>
     </form>
@@ -126,9 +202,11 @@
 </div>
 
 <script>
-  function toggleResetForm(id) {
+  function toggleInlineForm(id) {
     var el = document.getElementById(id);
-    el.style.display = el.style.display === 'flex' ? 'none' : 'flex';
+    if (!el) return;
+    var showAs = el.id.startsWith('reset-') ? 'flex' : 'block';
+    el.style.display = el.style.display === showAs ? 'none' : showAs;
   }
 </script>
 {% endblock %}

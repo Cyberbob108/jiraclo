@@ -1,8 +1,10 @@
+import json
 import sqlite3
-from typing import Optional, List, Dict, Any
+from datetime import datetime, timezone
+from typing import Optional, List, Dict, Any, Tuple
 from decimal import Decimal
 from app.models import (
-    Issue, Project, WorkLog, Comment, Sprint, Strategy, ValidationError,
+    User, Issue, Project, WorkLog, Comment, Sprint, Strategy, AuditLog, ValidationError,
     validate_hierarchy, ISSUE_TYPES, STATUSES, PRIORITIES, parse_jira_time_str
 )
 
@@ -458,15 +460,26 @@ def create_strategy(conn: sqlite3.Connection, project_id: Optional[int], title: 
         owner_id=row["owner_id"], owner_name=row["owner_name"], created_at=row["created_at"]
     )
 
-def get_strategies(conn: sqlite3.Connection, project_id: Optional[int] = None) -> List[Strategy]:
+def get_strategies(
+    conn: sqlite3.Connection,
+    project_id: Optional[int] = None,
+    accessible_project_ids: Optional[List[int]] = None
+) -> List[Strategy]:
     query = """
         SELECT s.*, COALESCE(u.full_name, u.username) as owner_name
         FROM strategies s LEFT JOIN users u ON s.owner_id = u.id
     """
-    params = []
+    params: List[Any] = []
     if project_id:
         query += " WHERE s.project_id = ?"
         params.append(project_id)
+    elif accessible_project_ids is not None:
+        if accessible_project_ids:
+            placeholders = ",".join("?" for _ in accessible_project_ids)
+            query += f" WHERE (s.project_id IS NULL OR s.project_id IN ({placeholders}))"
+            params.extend(accessible_project_ids)
+        else:
+            query += " WHERE s.project_id IS NULL"
     query += " ORDER BY s.created_at DESC"
     rows = conn.execute(query, params).fetchall()
     return [
@@ -477,3 +490,226 @@ def get_strategies(conn: sqlite3.Connection, project_id: Optional[int] = None) -
         )
         for r in rows
     ]
+
+
+# ---------------------------------------------------------------------------
+# Project Access Control Helpers
+# ---------------------------------------------------------------------------
+
+def grant_project_access(
+    conn: sqlite3.Connection,
+    project_id: int,
+    user_id: int,
+    granted_by: Optional[int] = None
+) -> bool:
+    """Grant a member access to a project. Returns True if newly added."""
+    cursor = conn.cursor()
+    cursor.execute(
+        "INSERT OR IGNORE INTO project_members (project_id, user_id, granted_by) VALUES (?, ?, ?)",
+        (project_id, user_id, granted_by)
+    )
+    return cursor.rowcount > 0
+
+
+def revoke_project_access(conn: sqlite3.Connection, project_id: int, user_id: int) -> bool:
+    """Revoke a member's access to a project. Returns True if removed."""
+    cursor = conn.cursor()
+    cursor.execute(
+        "DELETE FROM project_members WHERE project_id = ? AND user_id = ?",
+        (project_id, user_id)
+    )
+    return cursor.rowcount > 0
+
+
+def get_project_member_ids(conn: sqlite3.Connection, project_id: int) -> List[int]:
+    rows = conn.execute(
+        "SELECT user_id FROM project_members WHERE project_id = ?",
+        (project_id,)
+    ).fetchall()
+    return [r["user_id"] for r in rows]
+
+
+def get_user_project_ids(conn: sqlite3.Connection, user_id: int) -> List[int]:
+    rows = conn.execute(
+        "SELECT project_id FROM project_members WHERE user_id = ?",
+        (user_id,)
+    ).fetchall()
+    return [r["project_id"] for r in rows]
+
+
+def user_can_access_project(conn: sqlite3.Connection, user: User, project_id: int) -> bool:
+    """Super Admins and Admins can access all projects; Members require explicit project membership."""
+    if user.is_superuser or user.is_staff:
+        return True
+    row = conn.execute(
+        "SELECT 1 FROM project_members WHERE project_id = ? AND user_id = ?",
+        (project_id, user.id)
+    ).fetchone()
+    return row is not None
+
+
+def get_accessible_project_ids(conn: sqlite3.Connection, user: User) -> Optional[List[int]]:
+    """Returns None if user has access to all projects (Admin/Super Admin), else list of granted project IDs."""
+    if user.is_superuser or user.is_staff:
+        return None
+    return get_user_project_ids(conn, user.id)
+
+
+def get_project_assignable_users(conn: sqlite3.Connection, project_id: int) -> List[User]:
+    """Return active users allowed on this project (Admins/Super Admins + granted Members)."""
+    rows = conn.execute("""
+        SELECT DISTINCT u.id, u.username, u.full_name, u.is_staff, u.is_superuser
+        FROM users u
+        LEFT JOIN project_members pm ON pm.user_id = u.id AND pm.project_id = ?
+        WHERE u.is_active = 1
+          AND (u.is_staff = 1 OR u.is_superuser = 1 OR pm.user_id IS NOT NULL)
+        ORDER BY u.full_name ASC, u.username ASC
+    """, (project_id,)).fetchall()
+    return [
+        User(
+            id=r["id"],
+            username=r["username"],
+            password_hash="",
+            full_name=r["full_name"],
+            is_staff=bool(r["is_staff"]),
+            is_superuser=bool(r["is_superuser"]),
+        )
+        for r in rows
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Audit Logging Helpers
+# ---------------------------------------------------------------------------
+
+def record_audit_log(
+    conn: sqlite3.Connection,
+    *,
+    actor: Optional[User] = None,
+    actor_id: Optional[int] = None,
+    actor_username: str = "",
+    actor_role: str = "",
+    action: str,
+    entity_type: str,
+    entity_id: Optional[int] = None,
+    entity_key: str = "",
+    project_id: Optional[int] = None,
+    issue_id: Optional[int] = None,
+    summary: str,
+    details: str | Dict[str, Any] = "",
+    ip_address: str = "",
+    method: str = "",
+    path: str = "",
+) -> None:
+    """Persist an immutable timestamped audit entry for any access or state change."""
+    ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    resolved_actor_id = actor.id if actor else actor_id
+    resolved_username = actor.username if actor else actor_username
+    if actor:
+        resolved_role = actor.role_label
+    elif actor_role:
+        resolved_role = actor_role
+    else:
+        resolved_role = "ANONYMOUS"
+
+    if isinstance(details, dict):
+        details_str = json.dumps(details, ensure_ascii=False)
+    else:
+        details_str = str(details or "")
+
+    conn.execute(
+        """
+        INSERT INTO audit_logs (
+            timestamp, actor_id, actor_username, actor_role,
+            action, entity_type, entity_id, entity_key,
+            project_id, issue_id, summary, details,
+            ip_address, method, path
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            ts, resolved_actor_id, resolved_username, resolved_role,
+            action, entity_type, entity_id, entity_key,
+            project_id, issue_id, summary, details_str,
+            ip_address, method, path
+        ),
+    )
+
+
+def get_audit_logs(
+    conn: sqlite3.Connection,
+    *,
+    actor_id: Optional[int] = None,
+    action_group: Optional[str] = None,
+    action: Optional[str] = None,
+    entity_type: Optional[str] = None,
+    project_id: Optional[int] = None,
+    issue_id: Optional[int] = None,
+    q: Optional[str] = None,
+    start_date: Optional[str] = None,
+    end_date: Optional[str] = None,
+    limit: int = 100,
+    offset: int = 0,
+) -> Tuple[List[AuditLog], int]:
+    """Query audit logs with filters and pagination."""
+    where_clauses: List[str] = []
+    params: List[Any] = []
+
+    if actor_id is not None:
+        where_clauses.append("actor_id = ?")
+        params.append(actor_id)
+    if action and action.strip():
+        where_clauses.append("action = ?")
+        params.append(action.strip().upper())
+    elif action_group == "changes":
+        where_clauses.append("action NOT IN ('ACCESS', 'ACCESS_DENIED', 'LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGOUT')")
+    elif action_group == "access":
+        where_clauses.append("action IN ('ACCESS', 'ACCESS_DENIED', 'LOGIN_SUCCESS', 'LOGIN_FAILED', 'LOGOUT')")
+    if entity_type and entity_type.strip():
+        where_clauses.append("entity_type = ?")
+        params.append(entity_type.strip())
+    if project_id is not None:
+        where_clauses.append("project_id = ?")
+        params.append(project_id)
+    if issue_id is not None:
+        where_clauses.append("issue_id = ?")
+        params.append(issue_id)
+    if q and q.strip():
+        term = f"%{q.strip()}%"
+        where_clauses.append("(summary LIKE ? OR details LIKE ? OR actor_username LIKE ? OR entity_key LIKE ? OR path LIKE ?)")
+        params.extend([term, term, term, term, term])
+    if start_date and start_date.strip():
+        where_clauses.append("substr(timestamp, 1, 10) >= ?")
+        params.append(start_date.strip()[:10])
+    if end_date and end_date.strip():
+        where_clauses.append("substr(timestamp, 1, 10) <= ?")
+        params.append(end_date.strip()[:10])
+
+    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+    total = conn.execute(f"SELECT COUNT(*) as c FROM audit_logs {where_sql}", params).fetchone()["c"]
+    rows = conn.execute(
+        f"SELECT * FROM audit_logs {where_sql} ORDER BY id DESC LIMIT ? OFFSET ?",
+        params + [limit, offset]
+    ).fetchall()
+
+    items = [
+        AuditLog(
+            id=r["id"],
+            timestamp=r["timestamp"],
+            actor_id=r["actor_id"],
+            actor_username=r["actor_username"] or "",
+            actor_role=r["actor_role"] or "",
+            action=r["action"],
+            entity_type=r["entity_type"],
+            entity_id=r["entity_id"],
+            entity_key=r["entity_key"] or "",
+            project_id=r["project_id"],
+            issue_id=r["issue_id"],
+            summary=r["summary"],
+            details=r["details"] or "",
+            ip_address=r["ip_address"] or "",
+            method=r["method"] or "",
+            path=r["path"] or "",
+        )
+        for r in rows
+    ]
+    return items, int(total)

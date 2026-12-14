@@ -959,12 +959,49 @@
 
           <!-- History Tab Content -->
           <div id="tabContentHistory" style="display: {% if active_tab == 'history' %}block{% else %}none{% endif %};">
+            {% if issue_audit_logs %}
+            <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+              <thead>
+                <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
+                  <th style="padding: 8px 10px; width: 165px;">Timestamp</th>
+                  <th style="padding: 8px 10px; width: 120px;">User</th>
+                  <th style="padding: 8px 10px; width: 115px;">Action</th>
+                  <th style="padding: 8px 10px;">Change Summary</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for al in issue_audit_logs %}
+                <tr style="border-bottom: 1px solid #f4f5f7;">
+                  <td style="padding: 8px 10px; font-family: monospace; font-size: 11.5px; color: #6b778c;">{{ al.timestamp }}</td>
+                  <td style="padding: 8px 10px; font-weight: 600;">{{ al.actor_username or 'system' }}</td>
+                  <td style="padding: 8px 10px;"><span class="jira-status-badge status-open">{{ al.action }}</span></td>
+                  <td style="padding: 8px 10px; color: #172b4d;">
+                    {{ al.summary }}
+                    {% if al.details %}<div style="font-size: 11px; color: #6b778c; font-family: monospace; margin-top: 2px;">{{ al.details }}</div>{% endif %}
+                  </td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+            {% else %}
             <p style="color: #6b778c; font-size: 13px;">Issue created on {{ issue.created_at }}. Last updated at {{ issue.updated_at }}.</p>
+            {% endif %}
           </div>
 
           <!-- Activity Tab Content -->
           <div id="tabContentActivity" style="display: {% if active_tab == 'activity' %}block{% else %}none{% endif %};">
-            <p style="color: #6b778c; font-size: 13px;">Activity stream synchronized with Jira project events.</p>
+            {% if issue_audit_logs %}
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+              {% for al in issue_audit_logs %}
+              <div style="padding: 8px 10px; border-left: 3px solid #0052cc; background: #fafbfc; border-radius: 3px; font-size: 12.5px;">
+                <div><strong>{{ al.actor_username or 'system' }}</strong> · <span style="color: #6b778c; font-size: 11.5px;">{{ al.timestamp }}</span></div>
+                <div style="margin-top: 2px; color: #172b4d;">{{ al.summary }}</div>
+              </div>
+              {% endfor %}
+            </div>
+            {% else %}
+            <p style="color: #6b778c; font-size: 13px;">No recorded activity yet.</p>
+            {% endif %}
           </div>
         </div>
       </div>

@@ -20,12 +20,45 @@ class User:
     email: str = ""
     full_name: str = ""
     is_staff: bool = False
+    is_superuser: bool = False
     is_active: bool = True
     created_at: str = ""
 
     @property
     def display_name(self) -> str:
         return self.full_name or self.username
+
+    @property
+    def is_admin(self) -> bool:
+        return bool(self.is_staff or self.is_superuser)
+
+    @property
+    def role_label(self) -> str:
+        if self.is_superuser:
+            return "SUPER_ADMIN"
+        if self.is_staff:
+            return "ADMIN"
+        return "MEMBER"
+
+
+@dataclass
+class AuditLog:
+    id: int
+    timestamp: str
+    actor_id: Optional[int]
+    actor_username: str
+    actor_role: str
+    action: str
+    entity_type: str
+    entity_id: Optional[int] = None
+    entity_key: str = ""
+    project_id: Optional[int] = None
+    issue_id: Optional[int] = None
+    summary: str = ""
+    details: str = ""
+    ip_address: str = ""
+    method: str = ""
+    path: str = ""
 
 @dataclass
 class Project:

@@ -17,15 +17,19 @@ def temp_db_path(tmp_path: Path):
     conn = get_connection(db_file)
     pw = hash_password("password123")
     conn.execute(
-        "INSERT INTO users (id, username, password_hash, email, full_name, is_staff) VALUES (1, 'admin', ?, 'admin@test.com', 'Admin User', 1)",
+        "INSERT INTO users (id, username, password_hash, email, full_name, is_staff, is_superuser) VALUES (1, 'admin', ?, 'admin@test.com', 'Admin User', 1, 1)",
         (pw,)
     )
     conn.execute(
-        "INSERT INTO users (id, username, password_hash, email, full_name, is_staff) VALUES (2, 'alice', ?, 'alice@test.com', 'Alice Member', 0)",
+        "INSERT INTO users (id, username, password_hash, email, full_name, is_staff, is_superuser) VALUES (2, 'alice', ?, 'alice@test.com', 'Alice Member', 0, 0)",
         (pw,)
     )
     conn.execute(
-        "INSERT INTO users (id, username, password_hash, email, full_name, is_staff) VALUES (3, 'bob', ?, 'bob@test.com', 'Bob Member', 0)",
+        "INSERT INTO users (id, username, password_hash, email, full_name, is_staff, is_superuser) VALUES (3, 'bob', ?, 'bob@test.com', 'Bob Member', 0, 0)",
+        (pw,)
+    )
+    conn.execute(
+        "INSERT INTO users (id, username, password_hash, email, full_name, is_staff, is_superuser) VALUES (4, 'manager', ?, 'manager@test.com', 'Manager Admin', 1, 0)",
         (pw,)
     )
     conn.close()
@@ -57,12 +61,30 @@ def client(temp_db_path: Path):
 
 @pytest.fixture
 def auth_client_admin(client: TestClient):
-    cookie_val = sign_session(1)  # Admin ID
+    cookie_val = sign_session(1)  # Super Admin ID
+    client.cookies.set("session_user", cookie_val)
+    return client
+
+@pytest.fixture
+def auth_client_superadmin(client: TestClient):
+    cookie_val = sign_session(1)  # Super Admin ID
+    client.cookies.set("session_user", cookie_val)
+    return client
+
+@pytest.fixture
+def auth_client_regular_admin(client: TestClient):
+    cookie_val = sign_session(4)  # Regular Admin (is_staff=1, is_superuser=0)
     client.cookies.set("session_user", cookie_val)
     return client
 
 @pytest.fixture
 def auth_client_member(client: TestClient):
     cookie_val = sign_session(2)  # Alice ID
+    client.cookies.set("session_user", cookie_val)
+    return client
+
+@pytest.fixture
+def auth_client_bob(client: TestClient):
+    cookie_val = sign_session(3)  # Bob ID
     client.cookies.set("session_user", cookie_val)
     return client

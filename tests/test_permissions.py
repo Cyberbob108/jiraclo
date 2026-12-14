@@ -1,4 +1,4 @@
-from app.services import create_project, create_issue, create_work_log
+from app.services import create_project, create_issue, create_work_log, grant_project_access
 
 def test_unauthenticated_redirects_to_login(client):
     res = client.get("/projects")
@@ -64,8 +64,9 @@ def test_member_cannot_edit_other_member_work_log(auth_client_member, db_conn):
 
 def test_member_can_edit_own_work_log(auth_client_member, db_conn):
     p = create_project(db_conn, "PRJ", "Project")
-    issue = create_issue(db_conn, p.id, "task", "Task")
     alice_id = 2
+    grant_project_access(db_conn, p.id, alice_id, 1)
+    issue = create_issue(db_conn, p.id, "task", "Task")
     log = create_work_log(db_conn, issue.id, alice_id, "2026-11-10", 2.0, "Alice log")
 
     res = auth_client_member.post(f"/worklogs/{log.id}/edit", data={"date": "2026-11-10", "hours": "3.5", "note": "Updated"})
@@ -82,6 +83,8 @@ def test_admin_can_edit_any_work_log(auth_client_admin, db_conn):
 
 def test_member_cannot_delete_other_member_work_log(auth_client_member, db_conn):
     p = create_project(db_conn, "PRJ", "Project")
+    alice_id = 2
+    grant_project_access(db_conn, p.id, alice_id, 1)
     issue = create_issue(db_conn, p.id, "task", "Task")
     bob_id = 3  # Not Alice (auth_client_member is Alice, id=2)
     log = create_work_log(db_conn, issue.id, bob_id, "2026-11-10", 2.0, "Bob's log")
@@ -92,8 +95,9 @@ def test_member_cannot_delete_other_member_work_log(auth_client_member, db_conn)
 
 def test_member_can_delete_own_work_log(auth_client_member, db_conn):
     p = create_project(db_conn, "PRJ", "Project")
-    issue = create_issue(db_conn, p.id, "task", "Task")
     alice_id = 2  # Alice is user 2
+    grant_project_access(db_conn, p.id, alice_id, 1)
+    issue = create_issue(db_conn, p.id, "task", "Task")
     log = create_work_log(db_conn, issue.id, alice_id, "2026-11-10", 3.0, "Alice's own log")
 
     res = auth_client_member.post(f"/worklogs/{log.id}/delete")
