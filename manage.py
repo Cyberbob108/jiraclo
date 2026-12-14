@@ -84,6 +84,16 @@ def main():
     elif command == "runserver":
         import uvicorn
         prod = "--prod" in sys.argv
+        if prod:
+            sk = os.environ.get("SECRET_KEY", "").strip()
+            if (
+                not sk
+                or sk.startswith("CHANGE_ME")
+                or sk == "minijira-insecure-secret-key-change-in-production-123456789"
+                or len(sk) < 32
+            ):
+                print("ERROR: Refusing to start in --prod mode without a strong SECRET_KEY (32+ chars) in environment/.env.")
+                sys.exit(1)
         host = os.environ.get("HOST", "0.0.0.0" if prod else "127.0.0.1")
         port = int(os.environ.get("PORT", "8000"))
         if len(sys.argv) > 2 and not sys.argv[2].startswith("-"):

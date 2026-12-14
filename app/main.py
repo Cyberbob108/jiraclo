@@ -57,10 +57,22 @@ async def lifespan(app: FastAPI):
             conn.close()
     yield
 
+import logging
 import time
 from urllib.parse import urlparse
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-app = FastAPI(title="mymitraa", debug=DEBUG, lifespan=lifespan)
+logger = logging.getLogger("jiraclo")
+
+app = FastAPI(
+    title="mymitraa",
+    debug=DEBUG,
+    lifespan=lifespan,
+    docs_url="/docs" if DEBUG else None,
+    redoc_url="/redoc" if DEBUG else None,
+    openapi_url="/openapi.json" if DEBUG else None,
+)
 
 STATIC_DIR = BASE_DIR / "app" / "static"
 if STATIC_DIR.exists():
@@ -204,6 +216,60 @@ async def security_middleware(request: Request, call_next):
 
 templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 templates.env.filters["jira_time"] = format_jira_time
+
+@app.exception_handler(StarletteHTTPException)
+async def custom_http_exception_handler(request: Request, exc: StarletteHTTPException):
+    if 300 <= exc.status_code < 400 and exc.headers and "Location" in exc.headers:
+        return RedirectResponse(url=exc.headers["Location"], status_code=exc.status_code)
+
+    titles = {
+        400: "Bad Request",
+        403: "Access Denied",
+        404: "Page Not Found",
+        405: "Method Not Allowed",
+    }
+    safe_messages = {
+        400: str(exc.detail) if exc.detail else "The request could not be processed.",
+        403: str(exc.detail) if exc.detail else "You do not have permission to access this resource.",
+        404: "The requested page or item could not be found.",
+        405: "This action is not allowed.",
+    }
+    title = titles.get(exc.status_code, "Request Error")
+    message = safe_messages.get(exc.status_code, "Unable to complete your request.")
+    return templates.TemplateResponse(
+        request=request,
+        name="error.html",
+        context={"status_code": exc.status_code, "title": title, "message": message},
+        status_code=exc.status_code,
+    )
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    # Never expose internal Pydantic/FastAPI field names, types, or schemas
+    return templates.TemplateResponse(
+        request=request,
+        name="error.html",
+        context={
+            "status_code": 400,
+            "title": "Invalid Request",
+            "message": "One or more request parameters are invalid or missing.",
+        },
+        status_code=400,
+    )
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.exception("Unhandled server exception on %s %s", request.method, request.url.path)
+    return templates.TemplateResponse(
+        request=request,
+        name="error.html",
+        context={
+            "status_code": 500,
+            "title": "Something Went Wrong",
+            "message": "An unexpected internal error occurred. Please try again or contact your administrator.",
+        },
+        status_code=500,
+    )
 
 # Dependency: Database connection
 def get_db():

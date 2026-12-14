@@ -215,3 +215,33 @@ def test_audit_logs_capture_access_denials_and_changes(client, db_conn):
     issue_hist = client.get(f"/issues/{iid}?tab=history")
     assert issue_hist.status_code == 200
     assert "Changed AUD-1 status" in issue_hist.text
+
+
+def test_security_hardening_no_schema_or_backend_error_leakage(auth_client_member):
+    # 1. Swagger / OpenAPI schema disabled in non-debug mode
+    for doc_path in ["/openapi.json", "/docs", "/redoc"]:
+        r = auth_client_member.get(doc_path)
+        assert r.status_code == 404, f"Expected 404 on {doc_path}, got {r.status_code}"
+
+    # 2. Invalid path param must not leak Pydantic/FastAPI validation JSON internals
+    r_bad = auth_client_member.get("/issues/abc")
+    assert r_bad.status_code == 400
+    assert "int_parsing" not in r_bad.text
+    assert '"loc"' not in r_bad.text
+    assert "Invalid Request" in r_bad.text
+
+    # 3. 404 & 403 render safe HTML error pages without tracebacks
+    r_404 = auth_client_member.get("/issues/999999")
+    assert r_404.status_code == 404
+    assert "Page Not Found" in r_404.text
+    assert "Traceback" not in r_404.text
+
+    r_403 = auth_client_member.get("/admin/users")
+    assert r_403.status_code == 403
+    assert "Access Denied" in r_403.text
+    assert "Traceback" not in r_403.text
+
+    # 4. Login page contains zero leftover demo passwords
+    r_login = auth_client_member.get("/login")
+    assert "password123" not in r_login.text
+    assert "fillDemoLogin" not in r_login.text
