@@ -1503,7 +1503,7 @@ def search_issues(
             "is_global_search": True
         }, current_user)
 
-    match = re.match(r"^([A-Z]{2,5})-(\d+)$", query, re.IGNORECASE)
+    match = re.match(r"^([A-Z]{2,10})-(\d+)$", query, re.IGNORECASE)
     if match:
         p_key, num = match.groups()
         row = conn.execute("""

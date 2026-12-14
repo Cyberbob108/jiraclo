@@ -21,9 +21,9 @@
         <label for="key" style="display: block; font-weight: 500; margin-bottom: 0.35rem;">
           Project Key <span style="color: #dc2626;">*</span>
         </label>
-        <input type="text" id="key" name="key" value="{{ key or '' }}" maxlength="5" required
-               placeholder="e.g. WEB, OPS, APP" style="width: 100%; text-transform: uppercase; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;">
-        <small style="color: #64748b; display: block; margin-top: 0.25rem;">2-5 uppercase letters. Unique across projects.</small>
+        <input type="text" id="key" name="key" value="{{ key or '' }}" maxlength="10" required
+               placeholder="e.g. WEB, OPS, MYMITRAA" style="width: 100%; text-transform: uppercase; padding: 0.5rem; border: 1px solid #cbd5e1; border-radius: 4px;">
+        <small style="color: #64748b; display: block; margin-top: 0.25rem;">2-10 uppercase letters. Unique across projects.</small>
       </div>
       {% endif %}
 

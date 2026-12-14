@@ -73,8 +73,8 @@ class Project:
     @staticmethod
     def validate_key(key: str) -> str:
         clean_key = key.strip().upper()
-        if not re.match(r"^[A-Z]{2,5}$", clean_key):
-            raise ValidationError("Project key must be 2 to 5 uppercase letters.")
+        if not re.match(r"^[A-Z]{2,10}$", clean_key):
+            raise ValidationError("Project key must be 2 to 10 uppercase letters.")
         return clean_key
 
 @dataclass

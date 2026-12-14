@@ -259,5 +259,22 @@ def test_user_password_lifecycle_and_disable(auth_client_admin, db_conn):
     assert authenticate_user(db_conn, "admin", "BrandNewPassword123") is not None
 
 
+def test_project_key_length_up_to_10_chars_and_search(auth_client_admin, db_conn):
+    # 10-char project key succeeds
+    p10 = create_project(db_conn, "MYMITRAAQA", "Ten Char Project")
+    assert p10.key == "MYMITRAAQA"
+    issue = create_issue(db_conn, p10.id, "task", "Verify 10 char key")
+    assert issue.key == "MYMITRAAQA-1"
+
+    # Global search jumps directly to 10-char key issue
+    r_search = auth_client_admin.get("/search?q=MYMITRAAQA-1")
+    assert r_search.status_code == 303
+    assert f"/issues/{issue.id}" in r_search.headers["location"]
+
+    # 11-char project key is rejected
+    with pytest.raises(ValidationError, match="2 to 10 uppercase letters"):
+        create_project(db_conn, "ELEVENCHARS", "Too Long")
+
+
 
 
