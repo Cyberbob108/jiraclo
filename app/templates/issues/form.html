@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}{% if issue %}Edit {{ issue.key }}{% else %}New Issue - {{ project.name }}{% endif %} - MiniJira{% endblock %}
+{% block title %}{% if issue %}Edit {{ issue.key }}{% else %}New Issue - {{ project.name }}{% endif %} - mymitraa{% endblock %}
 
 {% block content %}
 <div style="max-width: 760px; margin: 12px auto;">
@@ -125,7 +125,7 @@
         </div>
         <div class="form-group" style="margin: 0;">
           <label class="form-label">Fix Version/s</label>
-          <input type="text" name="fix_version" value="{{ (issue.fix_version if issue else fix_version) or '' }}" placeholder="e.g. cMLC_4.6.0" class="form-control">
+          <input type="text" name="fix_version" value="{{ (issue.fix_version if issue else fix_version) or '' }}" placeholder="e.g. v1.0.0" class="form-control">
         </div>
         <div class="form-group" style="margin: 0;">
           <label class="form-label">Labels</label>

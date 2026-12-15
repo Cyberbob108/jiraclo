@@ -1774,7 +1774,7 @@ def project_releases(
     issues = get_project_filtered_issues(conn, project_id)
     versions = {}
     for i in issues:
-        v = i.fix_version or "cMLC_4.6.0"
+        v = i.fix_version or "Unassigned Release"
         versions.setdefault(v, []).append(i)
     return render("projects/releases.html", request, {
         "project": project,

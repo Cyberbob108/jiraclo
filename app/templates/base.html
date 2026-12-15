@@ -861,8 +861,7 @@
               {{ (project or issue).project_name or (project or issue).name }}
             </a>
             <div class="board-switcher">
-              <span>ARCHIVE_Seahawks_vMLC1x</span>
-              <span style="font-size: 9px;">▾</span>
+              <span>{{ (project or issue).project_key or (project or issue).key }} Workspace</span>
             </div>
           </div>
         </div>
@@ -1033,7 +1032,7 @@
             </div>
             <div class="form-group">
               <label class="form-label">Fix Version/s</label>
-              <input type="text" name="fix_version" class="form-control" placeholder="e.g. cMLC_4.6.0">
+              <input type="text" name="fix_version" class="form-control" placeholder="e.g. v1.0.0">
             </div>
             <div class="form-group">
               <label class="form-label">Labels</label>
