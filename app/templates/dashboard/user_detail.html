@@ -9,7 +9,7 @@
   </a>
 </div>
 
-<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
+<div class="page-header-row" style="align-items: flex-start; margin-bottom: 1.5rem;">
   <div>
     <h1 style="margin: 0; font-size: 1.75rem;">{{ member.display_name }}'s Work Logs</h1>
     <p style="color: #64748b; margin: 0.25rem 0 0 0;">
@@ -52,7 +52,8 @@
         </span>
       </div>
 
-      <table style="margin-top: 0.25rem; background: #fafafa; border: 1px solid #f1f5f9; border-radius: 4px;">
+      <div class="table-responsive">
+      <table style="margin-top: 0.25rem; background: #fafafa; border: 1px solid #f1f5f9; border-radius: 4px; min-width: 520px;">
         <thead>
           <tr>
             <th style="width: 120px;">Date</th>
@@ -77,6 +78,7 @@
           {% endfor %}
         </tbody>
       </table>
+      </div>
     </div>
     {% endfor %}
   </div>

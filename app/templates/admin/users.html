@@ -3,7 +3,7 @@
 {% block title %}User Management - mymitraa{% endblock %}
 
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
+<div class="page-header-row" style="margin-bottom: 1.5rem;">
   <div>
     <h1 style="margin: 0; font-size: 1.75rem;">User Management</h1>
     <p style="color: #64748b; margin: 0.25rem 0 0 0;">
@@ -16,14 +16,15 @@
   <a href="/admin/audit-logs" class="btn-j" style="font-size: 13px;">📜 View Audit Logs</a>
 </div>
 
-<div style="display: grid; grid-template-columns: 2.3fr 1fr; gap: 1.5rem; align-items: start;">
+<div class="resp-grid-admin">
   <!-- Users List -->
   <div class="card" style="padding: 0; overflow: hidden; background: #fff; border: 1px solid #dfe1e6; border-radius: 6px;">
     <div style="background: #f8fafc; padding: 0.75rem 1rem; border-bottom: 1px solid #e2e8f0;">
       <h3 style="margin: 0; font-size: 1.05rem; color: #0f172a;">All Users ({{ users|length }})</h3>
     </div>
 
-    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <div class="table-responsive">
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 680px;">
       <thead>
         <tr style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
           <th style="padding: 8px 12px; text-align: left;">User</th>
@@ -135,6 +136,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
   </div>
 
   <!-- Create User Form -->

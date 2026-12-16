@@ -674,6 +674,129 @@
       border-color: var(--jira-blue);
       box-shadow: 0 0 0 3px rgba(81, 74, 215, 0.12);
     }
+
+    /* ========================================================================= */
+    /* Responsive & Mobile-Friendly Enhancements (Desktop layout preserved)      */
+    /* ========================================================================= */
+    html, body { max-width: 100%; overflow-x: hidden; }
+
+    .table-responsive {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .resp-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .resp-grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .resp-grid-admin { display: grid; grid-template-columns: 2.3fr 1fr; gap: 1.5rem; align-items: start; }
+    .resp-quicklog-grid { display: grid; grid-template-columns: 2fr 130px 110px 2fr auto; gap: 0.75rem; align-items: end; }
+    .page-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+
+    .mobile-menu-btn {
+      display: none;
+      background: #f4f4fb;
+      border: 1px solid var(--jira-border);
+      color: var(--jira-text);
+      border-radius: var(--radius-md);
+      padding: 5px 10px;
+      font-size: 16px;
+      line-height: 1.2;
+      cursor: pointer;
+    }
+    .mobile-nav-drawer {
+      display: none;
+      background: #ffffff;
+      border-bottom: 1px solid var(--jira-border);
+      padding: 12px 16px 16px 16px;
+      box-shadow: 0 8px 20px rgba(26, 26, 46, 0.12);
+      position: relative;
+      z-index: 990;
+    }
+    .mobile-nav-drawer.open { display: block; }
+    .mobile-nav-section {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #6b778c;
+      margin: 12px 0 6px 0;
+    }
+    .mobile-nav-links {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .mobile-nav-links a {
+      padding: 8px 10px;
+      border-radius: 6px;
+      color: #334155;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-decoration: none;
+      background: #f8fafc;
+    }
+    .mobile-nav-links a:hover { background: #efeeff; color: var(--jira-blue); text-decoration: none; }
+
+    /* Support tap-open on touchscreens */
+    .nav-item.open .nav-dropdown { display: block; }
+
+    @media (max-width: 1024px) {
+      .top-nav { padding: 0 12px; }
+      .top-nav-desktop-link,
+      .top-search-form,
+      .top-nav-desktop-icon { display: none !important; }
+      .mobile-menu-btn { display: inline-flex; align-items: center; justify-content: center; }
+      .brand-logo { margin-right: 4px !important; }
+      .btn-jira-create { margin-left: 4px; padding: 6px 11px; font-size: 12.5px; }
+      .avatar-display-name { display: none; }
+      .resp-grid-admin { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 900px) {
+      .app-shell { flex-direction: column; }
+      .sidebar {
+        width: 100% !important;
+        min-width: 100% !important;
+        height: auto;
+        position: static;
+        border-right: none;
+        border-bottom: 1px solid var(--jira-sidebar-border);
+      }
+      .sidebar-header { padding: 10px 14px 6px 14px; }
+      .sidebar-menu {
+        display: flex;
+        flex-direction: row;
+        overflow-x: auto;
+        gap: 6px;
+        padding: 6px 12px 10px 12px;
+        -webkit-overflow-scrolling: touch;
+      }
+      .sidebar-item { flex-shrink: 0; }
+      .sidebar-item a { margin-bottom: 0; padding: 6px 10px; white-space: nowrap; font-size: 13px; }
+      .sidebar-item a:hover { transform: none; }
+      .sidebar-section-title,
+      .sidebar-shortcut-hint,
+      .sidebar-add-shortcut,
+      .sidebar-collapse-btn { display: none; }
+      .sidebar-footer { padding: 6px 14px; }
+      .resp-quicklog-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 768px) {
+      .content-area { padding: 14px 12px 36px 12px; }
+      .card, .jira-section { padding: 14px; }
+      .resp-grid-2, .resp-grid-3 { grid-template-columns: 1fr; gap: 10px; }
+      .jira-modal-dialog { width: 95%; max-height: 92vh; }
+      .jira-modal-header { padding: 12px 16px; }
+      .jira-modal-body { padding: 14px 16px; }
+      .jira-modal-footer { padding: 12px 16px; flex-wrap: wrap; gap: 8px; }
+    }
+
+    @media (max-width: 560px) {
+      .resp-quicklog-grid { grid-template-columns: 1fr; }
+      .avatar-pill { padding: 2px 4px; }
+      .top-nav-right { gap: 6px; }
+    }
   </style>
   {% block extra_head %}{% endblock %}
 </head>
@@ -687,7 +810,7 @@
       </a>
 
       <!-- Dashboards Dropdown -->
-      <div class="nav-item">
+      <div class="nav-item top-nav-desktop-link">
         <span>Dashboards</span>
         <span class="chevron">▾</span>
         <div class="nav-dropdown">
@@ -699,7 +822,7 @@
       </div>
 
       <!-- Projects Dropdown -->
-      <div class="nav-item">
+      <div class="nav-item top-nav-desktop-link">
         <span>Projects</span>
         <span class="chevron">▾</span>
         <div class="nav-dropdown">
@@ -721,7 +844,7 @@
       </div>
 
       <!-- Issues Dropdown -->
-      <div class="nav-item">
+      <div class="nav-item top-nav-desktop-link">
         <span>Issues</span>
         <span class="chevron">▾</span>
         <div class="nav-dropdown">
@@ -733,7 +856,7 @@
       </div>
 
       <!-- Boards Dropdown -->
-      <div class="nav-item">
+      <div class="nav-item top-nav-desktop-link">
         <span>Boards</span>
         <span class="chevron">▾</span>
         <div class="nav-dropdown">
@@ -748,7 +871,7 @@
       </div>
 
       <!-- Plans / Strategy Dropdown -->
-      <div class="nav-item">
+      <div class="nav-item top-nav-desktop-link">
         <span>Plans</span>
         <span class="chevron">▾</span>
         <div class="nav-dropdown">
@@ -761,11 +884,11 @@
       </div>
 
       <!-- Tests & Reports -->
-      <a href="/projects{% if project %}/{{ project.id }}/releases{% endif %}" class="nav-item" style="color: inherit;">
+      <a href="/projects{% if project %}/{{ project.id }}/releases{% endif %}" class="nav-item top-nav-desktop-link" style="color: inherit;">
         <span>Tests</span>
       </a>
 
-      <div class="nav-item">
+      <div class="nav-item top-nav-desktop-link">
         <span>Dataplane Reports</span>
         <span class="chevron">▾</span>
         <div class="nav-dropdown">
@@ -782,7 +905,7 @@
       <!-- Primary Blue Create Button -->
       {% if current_user %}
       <button type="button" class="btn-jira-create" onclick="openGlobalCreateModal()">
-        Create
+        + Create
       </button>
       {% endif %}
     </div>
@@ -794,21 +917,21 @@
         <input type="text" name="q" class="top-search-input" placeholder="Search" value="{{ search_query or '' }}">
       </form>
 
-      <span class="icon-btn" title="Notifications">🔔</span>
-      <span class="icon-btn" title="Help">❓</span>
+      <span class="icon-btn top-nav-desktop-icon" title="Notifications">🔔</span>
+      <span class="icon-btn top-nav-desktop-icon" title="Help">❓</span>
       
       {% if current_user and (current_user.is_staff or current_user.is_superuser) %}
-      <a href="/admin/audit-logs" class="icon-btn" title="Audit Logs">📜</a>
-      <a href="/admin/users" class="icon-btn" title="Administration Settings">⚙️</a>
+      <a href="/admin/audit-logs" class="icon-btn top-nav-desktop-icon" title="Audit Logs">📜</a>
+      <a href="/admin/users" class="icon-btn top-nav-desktop-icon" title="Administration Settings">⚙️</a>
       {% endif %}
 
       {% if current_user %}
-      <div class="nav-item" style="padding: 2px 4px;">
+      <div class="nav-item" style="padding: 2px 4px;" onclick="toggleTopNavDropdown(event, this)">
         <div class="avatar-pill">
           <div class="avatar-circle">
             {{ current_user.username[0]|upper }}
           </div>
-          <span style="max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+          <span class="avatar-display-name" style="max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
             {{ current_user.display_name }}
           </span>
           <span class="chevron">▾</span>
@@ -842,8 +965,49 @@
       {% else %}
       <a href="/login" class="btn-j btn-j-primary">Log In</a>
       {% endif %}
+
+      {% if current_user %}
+      <button type="button" class="mobile-menu-btn" onclick="toggleMobileNav()" aria-label="Toggle Menu">☰</button>
+      {% endif %}
     </div>
   </header>
+
+  {% if current_user %}
+  <nav class="mobile-nav-drawer" id="mobileNavDrawer">
+    <form method="GET" action="/search" style="display: flex; gap: 6px; margin-bottom: 10px;">
+      <input type="text" name="q" class="form-control" placeholder="Search issue key (e.g. WEB-1) or keyword..." value="{{ search_query or '' }}" style="padding: 7px 10px; font-size: 13px;">
+      <button type="submit" class="btn-j btn-j-primary">Search</button>
+    </form>
+
+    <div class="mobile-nav-section">Workspace</div>
+    <div class="mobile-nav-links">
+      <a href="/projects">All Projects</a>
+      <a href="/my-work">My Work</a>
+      <a href="/plans">Plans &amp; Strategy</a>
+      {% if current_user.is_staff or current_user.is_superuser %}
+      <a href="/projects/new">+ Create Project</a>
+      {% endif %}
+    </div>
+
+    {% if all_projects %}
+    <div class="mobile-nav-section">Project Boards</div>
+    <div class="mobile-nav-links">
+      {% for p in all_projects %}
+      <a href="/projects/{{ p.id }}/board">{{ p.key }} — {{ p.name }}</a>
+      {% endfor %}
+    </div>
+    {% endif %}
+
+    {% if current_user.is_staff or current_user.is_superuser %}
+    <div class="mobile-nav-section">Administration</div>
+    <div class="mobile-nav-links">
+      <a href="/dashboard">Team Dashboard</a>
+      <a href="/admin/users">User Management</a>
+      <a href="/admin/audit-logs">Audit Logs</a>
+    </div>
+    {% endif %}
+  </nav>
+  {% endif %}
 
   <!-- Shell Layout -->
   <div class="app-shell">
@@ -962,7 +1126,7 @@
       </div>
       <form method="POST" action="/issues/create-global">
         <div class="jira-modal-body">
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+          <div class="resp-grid-2">
             <div class="form-group">
               <label class="form-label">Project <span class="required">*</span></label>
               <select name="project_id" class="form-control" required>
@@ -997,7 +1161,7 @@
             <textarea name="description" class="form-control" rows="4" placeholder="Provide details, steps to reproduce, or specifications..."></textarea>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+          <div class="resp-grid-2">
             <div class="form-group">
               <label class="form-label">Priority</label>
               <select name="priority" class="form-control">
@@ -1025,7 +1189,7 @@
             </div>
           </div>
 
-          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
+          <div class="resp-grid-3">
             <div class="form-group">
               <label class="form-label">Original Estimate</label>
               <input type="text" name="estimate" class="form-control" placeholder="e.g. 3w 4d 12h or 16h">
@@ -1065,6 +1229,19 @@
         sb.classList.toggle('collapsed');
       }
     }
+    function toggleMobileNav() {
+      const drawer = document.getElementById('mobileNavDrawer');
+      if (drawer) drawer.classList.toggle('open');
+    }
+    function toggleTopNavDropdown(e, el) {
+      if (e.target.closest('.nav-dropdown')) return;
+      el.classList.toggle('open');
+    }
+    window.addEventListener('click', function(e) {
+      if (!e.target.closest('.nav-item')) {
+        document.querySelectorAll('.nav-item.open').forEach(n => n.classList.remove('open'));
+      }
+    });
     // Close modal on escape
     window.addEventListener('keydown', function(e) {
       if (e.key === 'Escape') {

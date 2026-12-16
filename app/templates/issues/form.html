@@ -22,7 +22,7 @@
     {% endif %}
 
     <form method="POST" action="{% if issue %}/issues/{{ issue.id }}/edit{% else %}/projects/{{ project.id }}/issues/new{% endif %}">
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+      <div class="resp-grid-2" style="margin-bottom: 16px;">
         <div class="form-group" style="margin: 0;">
           <label class="form-label">
             Issue Type <span class="required">*</span>
@@ -71,7 +71,7 @@
                   class="form-control">{{ (issue.description if issue else description) or '' }}</textarea>
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+      <div class="resp-grid-2" style="margin-bottom: 16px;">
         <div class="form-group" style="margin: 0;">
           <label class="form-label">Status</label>
           <select id="status" name="status" class="form-control">
@@ -97,7 +97,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px;">
+      <div class="resp-grid-2" style="margin-bottom: 16px;">
         <div class="form-group" style="margin: 0;">
           <label class="form-label">Assignee</label>
           <select id="assignee_id" name="assignee_id" class="form-control">
@@ -116,7 +116,7 @@
         </div>
       </div>
 
-      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 24px;">
+      <div class="resp-grid-3" style="margin-bottom: 24px;">
         <div class="form-group" style="margin: 0;">
           <label class="form-label">Original Estimate (hours)</label>
           <input type="number" step="0.25" min="0" id="estimate_hours" name="estimate_hours"

@@ -3,7 +3,7 @@
 {% block title %}Projects - mymitraa{% endblock %}
 
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+<div class="page-header-row" style="margin-bottom: 24px;">
   <div>
     <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">Projects</h1>
     <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">All company workspaces, boards, and project tracking.</p>
@@ -18,7 +18,8 @@
 {% endif %}
 
 <div class="jira-section" style="padding: 0; overflow: hidden;">
-  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+  <div class="table-responsive">
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 620px;">
     <thead>
       <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
         <th style="padding: 12px 16px; width: 100px;">Key</th>
@@ -71,5 +72,6 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endblock %}

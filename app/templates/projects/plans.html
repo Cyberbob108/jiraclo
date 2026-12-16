@@ -3,7 +3,7 @@
 {% block title %}Plans & Strategy - mymitraa{% endblock %}
 
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;">
+<div class="page-header-row" style="margin-bottom: 24px;">
   <div>
     <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">Strategy & Work Planning</h1>
     <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">Align startup initiatives, track strategic objectives, and monitor epic progress rollups.</p>
@@ -14,7 +14,7 @@
 </div>
 
 <!-- Strategic Initiatives Cards -->
-<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 16px; margin-bottom: 32px;">
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; margin-bottom: 32px;">
   {% for s in strategies %}
   <div style="background: #ffffff; border: 1px solid #dfe1e6; border-radius: 4px; padding: 18px; box-shadow: 0 1px 3px rgba(9,30,66,0.08);">
     <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
@@ -47,7 +47,8 @@
   </div>
   <div class="jira-section-body" style="padding: 0;">
     {% if epics %}
-    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <div class="table-responsive">
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px;">
       <thead>
         <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
           <th style="padding: 10px 16px; width: 120px;">Epic Key</th>
@@ -87,6 +88,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     {% else %}
     <div style="padding: 20px; color: #6b778c; text-align: center;">No epics found. Create an Epic to track progress rollups.</div>
     {% endif %}
@@ -110,7 +112,7 @@
           <label class="form-label">Strategic Description</label>
           <textarea name="description" class="form-control" rows="3" placeholder="Explain the business impact and measurable key results..."></textarea>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px;">
+        <div class="resp-grid-2" style="gap: 14px;">
           <div class="form-group">
             <label class="form-label">Target Quarter</label>
             <input type="text" name="quarter" class="form-control" value="Q4 2026" required>

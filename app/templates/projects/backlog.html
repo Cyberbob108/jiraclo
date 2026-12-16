@@ -3,7 +3,7 @@
 {% block title %}{{ project.key }} - Backlog - mymitraa{% endblock %}
 
 {% block content %}
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+<div class="page-header-row" style="margin-bottom: 20px;">
   <div>
     <h1 style="margin: 0; font-size: 22px; font-weight: 600; color: #172b4d;">{{ project.name }} Backlog</h1>
     <p style="color: #6b778c; margin: 4px 0 0 0; font-size: 13.5px;">Plan sprints, organize issues, and prioritize backlog items.</p>
@@ -50,7 +50,8 @@
   <div class="jira-section-body" style="padding: 0;">
     {% set sp_issues = sprint_issues_map.get(sp.id, []) %}
     {% if sp_issues %}
-    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <div class="table-responsive">
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 580px;">
       <tbody>
         {% for issue in sp_issues %}
         <tr style="border-bottom: 1px solid #f4f5f7;">
@@ -85,6 +86,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     {% else %}
     <div style="padding: 14px 16px; color: #6b778c; font-size: 12.5px;">
       Plan a sprint by dragging or moving issues from the backlog.
@@ -103,7 +105,8 @@
   </div>
   <div class="jira-section-body" style="padding: 0;">
     {% if backlog_issues %}
-    <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+    <div class="table-responsive">
+    <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 580px;">
       <tbody>
         {% for issue in backlog_issues %}
         <tr style="border-bottom: 1px solid #f4f5f7;">
@@ -146,6 +149,7 @@
         {% endfor %}
       </tbody>
     </table>
+    </div>
     {% else %}
     <div style="padding: 16px; color: #6b778c; font-size: 13px;">
       All issues are assigned to sprints!
@@ -171,7 +175,7 @@
           <label class="form-label">Sprint Goal</label>
           <textarea name="goal" class="form-control" rows="2" placeholder="What does the team aim to achieve?"></textarea>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="resp-grid-2" style="gap: 12px;">
           <div class="form-group">
             <label class="form-label">Start Date</label>
             <input type="date" name="start_date" class="form-control">

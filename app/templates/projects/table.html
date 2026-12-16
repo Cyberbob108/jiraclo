@@ -99,7 +99,8 @@
 
 <!-- Issues Table -->
 <div class="jira-section" style="padding: 0; overflow: hidden;">
-  <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+  <div class="table-responsive">
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 720px;">
     <thead>
       <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
         <th style="padding: 10px 14px; width: 110px;">Key</th>
@@ -167,5 +168,6 @@
       {% endfor %}
     </tbody>
   </table>
+  </div>
 </div>
 {% endblock %}

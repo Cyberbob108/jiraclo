@@ -99,9 +99,27 @@
 </div>
 
 <!-- Agile Board 4 Columns -->
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; align-items: start;">
+<style>
+  .board-columns-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+  .board-col {
+    background: #f4f5f7;
+    border-radius: 3px;
+    padding: 12px;
+    min-height: 520px;
+  }
+  @media (max-width: 768px) {
+    .board-columns-grid { grid-template-columns: 1fr; }
+    .board-col { min-height: auto; }
+  }
+</style>
+<div class="board-columns-grid">
   <!-- TO DO / OPEN Column -->
-  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+  <div class="board-col">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #dfe1e6;">
       <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #42526e; letter-spacing: 0.04em;">To Do / Open</span>
       <span style="font-size: 11px; background: #dfe1e6; color: #42526e; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
@@ -116,7 +134,7 @@
   </div>
 
   <!-- IN PROGRESS Column -->
-  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+  <div class="board-col">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #0052cc;">
       <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #0052cc; letter-spacing: 0.04em;">In Progress</span>
       <span style="font-size: 11px; background: #deebff; color: #0052cc; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
@@ -131,7 +149,7 @@
   </div>
 
   <!-- REVIEW Column -->
-  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+  <div class="board-col">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #344563;">
       <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #344563; letter-spacing: 0.04em;">Review</span>
       <span style="font-size: 11px; background: #ebecf0; color: #344563; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">
@@ -148,7 +166,7 @@
   </div>
 
   <!-- DONE / RESOLVED Column -->
-  <div style="background: #f4f5f7; border-radius: 3px; padding: 12px; min-height: 520px;">
+  <div class="board-col">
     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding-bottom: 6px; border-bottom: 2px solid #00875a;">
       <span style="font-size: 12px; font-weight: 700; text-transform: uppercase; color: #00875a; letter-spacing: 0.04em;">Done / Resolved</span>
       <span style="font-size: 11px; background: #e3fcef; color: #006644; font-weight: 700; padding: 1px 7px; border-radius: 9999px;">

@@ -53,11 +53,13 @@
     align-items: center;
     gap: 6px;
     position: relative;
+    flex-wrap: wrap;
   }
   .action-group-right {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-wrap: wrap;
   }
 
   .btn-action {
@@ -211,6 +213,10 @@
   }
   @media (max-width: 768px) {
     .details-prop-grid { grid-template-columns: 120px 1fr; }
+    .issue-title { font-size: 19px; }
+  }
+  @media (max-width: 480px) {
+    .details-prop-grid { grid-template-columns: 1fr; gap: 4px 8px; }
   }
   .prop-label {
     color: #6b778c;
@@ -240,6 +246,7 @@
     border-bottom: 2px solid #ebecf0;
     margin-bottom: 16px;
     padding-bottom: 2px;
+    flex-wrap: wrap;
   }
   .activity-tab-btn {
     background: none;
@@ -921,7 +928,8 @@
             </div>
 
             {% if work_logs %}
-            <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+            <div class="table-responsive">
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 540px;">
               <thead>
                 <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
                   <th style="padding: 8px 12px; width: 110px;">Date</th>
@@ -952,6 +960,7 @@
                 {% endfor %}
               </tbody>
             </table>
+            </div>
             {% else %}
             <p style="color: #6b778c; font-size: 13px;">No work logged on this issue yet.</p>
             {% endif %}
@@ -960,7 +969,8 @@
           <!-- History Tab Content -->
           <div id="tabContentHistory" style="display: {% if active_tab == 'history' %}block{% else %}none{% endif %};">
             {% if issue_audit_logs %}
-            <table style="width: 100%; border-collapse: collapse; font-size: 12.5px;">
+            <div class="table-responsive">
+            <table style="width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 560px;">
               <thead>
                 <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
                   <th style="padding: 8px 10px; width: 165px;">Timestamp</th>
@@ -983,6 +993,7 @@
                 {% endfor %}
               </tbody>
             </table>
+            </div>
             {% else %}
             <p style="color: #6b778c; font-size: 13px;">Issue created on {{ issue.created_at }}. Last updated at {{ issue.updated_at }}.</p>
             {% endif %}
@@ -1204,7 +1215,7 @@
             </label>
           </div>
 
-          <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
+          <div style="margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <label style="font-size: 13px; color: #172b4d; cursor: pointer; display: flex; align-items: center; gap: 6px;">
               <input type="radio" name="remaining_mode" value="set" id="radioSet" onchange="toggleRemainingInputs()">
               <span>Set to</span>
@@ -1212,7 +1223,7 @@
             <input type="text" name="new_remaining" id="inputSet" class="form-control" style="width: 130px; padding: 3px 8px; font-size: 12.5px;" placeholder="eg. 3w 4d 12h" disabled>
           </div>
 
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <label style="font-size: 13px; color: #172b4d; cursor: pointer; display: flex; align-items: center; gap: 6px;">
               <input type="radio" name="remaining_mode" value="reduce" id="radioReduce" onchange="toggleRemainingInputs()">
               <span>Reduce by</span>
