@@ -49,7 +49,9 @@
 
     /* Top Global Navigation Bar */
     .top-nav {
-      height: 52px;
+      width: 100%;
+      max-width: 100vw;
+      min-height: 52px;
       background: var(--jira-nav-bg);
       backdrop-filter: blur(8px);
       -webkit-backdrop-filter: blur(8px);
@@ -57,7 +59,8 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 18px;
+      gap: 8px;
+      padding: 0 14px;
       position: sticky;
       top: 0;
       z-index: 1000;
@@ -66,7 +69,9 @@
     .top-nav-left {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 2px;
+      min-width: 0;
+      flex: 1 1 auto;
     }
     .brand-logo {
       display: flex;
@@ -75,7 +80,8 @@
       font-weight: 800;
       font-size: 16px;
       color: #172b4d;
-      margin-right: 12px;
+      margin-right: 8px;
+      flex-shrink: 0;
       text-decoration: none;
       letter-spacing: -0.02em;
       transition: transform 0.15s ease;
@@ -90,15 +96,17 @@
     }
     .nav-item {
       position: relative;
-      font-size: 13.5px;
+      font-size: 13px;
       font-weight: 500;
       color: #42526e;
-      padding: 6px 10px;
+      padding: 6px 8px;
       border-radius: var(--radius-md);
       cursor: pointer;
       display: flex;
       align-items: center;
       gap: 4px;
+      white-space: nowrap;
+      flex-shrink: 0;
       user-select: none;
       transition: background-color 0.15s ease, color 0.15s ease;
     }
@@ -124,7 +132,9 @@
       border: 1px solid var(--jira-border);
       border-radius: 8px;
       box-shadow: 0 12px 28px -4px rgba(26, 26, 46, 0.14), 0 0 1px rgba(26, 26, 46, 0.2);
-      min-width: 225px;
+      min-width: 215px;
+      max-width: calc(100vw - 24px);
+      white-space: normal;
       z-index: 1050;
       padding: 6px;
       margin-top: 2px;
@@ -164,7 +174,7 @@
       color: #ffffff !important;
       font-weight: 600;
       font-size: 13px;
-      padding: 7px 15px;
+      padding: 6px 12px;
       border-radius: var(--radius-md);
       border: none;
       cursor: pointer;
@@ -172,7 +182,9 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      margin-left: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin-left: 4px;
       box-shadow: 0 3px 10px rgba(81, 74, 215, 0.28);
       transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
     }
@@ -188,7 +200,8 @@
     .top-nav-right {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 6px;
+      flex-shrink: 0;
     }
     .top-search-form {
       position: relative;
@@ -198,9 +211,9 @@
       background: #f4f4fb;
       border: 1px solid var(--jira-border);
       border-radius: var(--radius-md);
-      padding: 6px 10px 6px 30px;
+      padding: 6px 10px 6px 28px;
       font-size: 13px;
-      width: 185px;
+      width: 145px;
       transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
       outline: none;
     }
@@ -208,7 +221,7 @@
       background: #ffffff;
       border-color: var(--jira-blue);
       box-shadow: 0 0 0 3px rgba(81, 74, 215, 0.12);
-      width: 245px;
+      width: 195px;
     }
     .top-search-icon {
       position: absolute;
@@ -266,7 +279,9 @@
     /* Layout Shell: Left Project Sidebar + Content */
     .app-shell {
       display: flex;
-      min-height: calc(100vh - 48px);
+      width: 100%;
+      max-width: 100vw;
+      min-height: calc(100vh - 52px);
     }
     .sidebar {
       width: 240px;
@@ -419,7 +434,8 @@
       to { opacity: 1; transform: translateY(0); }
     }
     .content-area {
-      flex: 1;
+      flex: 1 1 0%;
+      width: 100%;
       padding: 24px 32px 60px 32px;
       background: #f9fafc;
       overflow-y: auto;
@@ -678,7 +694,7 @@
     /* ========================================================================= */
     /* Responsive & Mobile-Friendly Enhancements (Desktop layout preserved)      */
     /* ========================================================================= */
-    html, body { max-width: 100%; overflow-x: hidden; }
+    html, body { width: 100%; max-width: 100vw; overflow-x: clip; }
 
     .table-responsive {
       width: 100%;
@@ -740,7 +756,16 @@
     /* Support tap-open on touchscreens */
     .nav-item.open .nav-dropdown { display: block; }
 
-    @media (max-width: 1024px) {
+    @media (max-width: 1260px) {
+      .top-nav { padding: 0 12px; }
+      .nav-item { font-size: 12.5px; padding: 5px 6px; gap: 3px; }
+      .top-search-input { width: 115px; }
+      .top-search-input:focus { width: 155px; }
+      .top-nav-secondary-icon { display: none !important; }
+      .avatar-display-name { max-width: 90px !important; }
+    }
+
+    @media (max-width: 1100px) {
       .top-nav { padding: 0 12px; }
       .top-nav-desktop-link,
       .top-search-form,
@@ -805,7 +830,7 @@
   <!-- Top Global Navigation Bar -->
   <header class="top-nav">
     <div class="top-nav-left">
-      <a href="/projects" class="brand-logo" title="MY MiTRAA" style="display: flex; align-items: center; text-decoration: none; margin-right: 14px;">
+      <a href="/projects" class="brand-logo" title="MY MiTRAA" style="display: flex; align-items: center; text-decoration: none; margin-right: 6px;">
         <img src="/static/img/fulllogo.svg" alt="MY MiTRAA" style="height: 30px; width: auto; display: block;">
       </a>
 
@@ -917,8 +942,8 @@
         <input type="text" name="q" class="top-search-input" placeholder="Search" value="{{ search_query or '' }}">
       </form>
 
-      <span class="icon-btn top-nav-desktop-icon" title="Notifications">🔔</span>
-      <span class="icon-btn top-nav-desktop-icon" title="Help">❓</span>
+      <span class="icon-btn top-nav-desktop-icon top-nav-secondary-icon" title="Notifications">🔔</span>
+      <span class="icon-btn top-nav-desktop-icon top-nav-secondary-icon" title="Help">❓</span>
       
       {% if current_user and (current_user.is_staff or current_user.is_superuser) %}
       <a href="/admin/audit-logs" class="icon-btn top-nav-desktop-icon" title="Audit Logs">📜</a>

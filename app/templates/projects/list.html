@@ -19,14 +19,14 @@
 
 <div class="jira-section" style="padding: 0; overflow: hidden;">
   <div class="table-responsive">
-  <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 620px;">
+  <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 700px;">
     <thead>
       <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
         <th style="padding: 12px 16px; width: 100px;">Key</th>
         <th style="padding: 12px 14px;">Project Name</th>
         <th style="padding: 12px 14px;">Description</th>
         <th style="padding: 12px 14px; width: 110px;">Status</th>
-        <th style="padding: 12px 16px; width: 220px; text-align: right;">Navigation</th>
+        <th style="padding: 12px 16px; min-width: 240px; text-align: right;">Navigation</th>
       </tr>
     </thead>
     <tbody>
@@ -50,13 +50,15 @@
           <span class="jira-status-badge status-resolved">Active</span>
           {% endif %}
         </td>
-        <td style="padding: 12px 16px; text-align: right;">
-          <a href="/projects/{{ p.id }}/board" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Board</a>
-          <a href="/projects/{{ p.id }}/backlog" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Backlog</a>
-          <a href="/projects/{{ p.id }}/list" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Issues</a>
-          {% if current_user.is_staff %}
-          <a href="/projects/{{ p.id }}/edit" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Edit</a>
-          {% endif %}
+        <td style="padding: 12px 16px; text-align: right; white-space: nowrap;">
+          <div style="display: inline-flex; gap: 5px; justify-content: flex-end; flex-wrap: nowrap;">
+            <a href="/projects/{{ p.id }}/board" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Board</a>
+            <a href="/projects/{{ p.id }}/backlog" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Backlog</a>
+            <a href="/projects/{{ p.id }}/list" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Issues</a>
+            {% if current_user.is_staff %}
+            <a href="/projects/{{ p.id }}/edit" class="btn-j" style="padding: 3px 8px; font-size: 12px;">Edit</a>
+            {% endif %}
+          </div>
         </td>
       </tr>
       {% else %}
