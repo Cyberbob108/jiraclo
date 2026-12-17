@@ -18,7 +18,7 @@
 {% for sp in sprints %}
 <div class="jira-section" style="margin-bottom: 20px;">
   <div class="jira-section-header" style="padding: 10px 16px; background: {% if sp.is_active %}#deebff{% elif sp.is_completed %}#f4f5f7{% else %}#fafbfc{% endif %};">
-    <div style="display: flex; align-items: center; gap: 10px;">
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
       <span style="font-size: 14px; font-weight: 700; color: #172b4d;">{{ sp.name }}</span>
       {% if sp.is_active %}
       <span class="jira-status-badge status-in_progress">ACTIVE</span>

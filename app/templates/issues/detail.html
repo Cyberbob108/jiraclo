@@ -168,6 +168,7 @@
     border: 1px solid #ebecf0;
     border-radius: 4px;
     background: #ffffff;
+    padding: 0;
     overflow: hidden;
   }
   .jira-section-header {
@@ -785,7 +786,8 @@
         </div>
         <div class="jira-section-body" style="padding: 0;">
           {% if children %}
-          <table style="width: 100%; border-collapse: collapse; font-size: 13px;">
+          <div class="table-responsive">
+          <table style="width: 100%; border-collapse: collapse; font-size: 13px; min-width: 540px;">
             <thead>
               <tr style="background: #fafbfc; border-bottom: 1px solid #ebecf0; color: #6b778c; text-align: left;">
                 <th style="padding: 8px 14px; width: 110px;">Key</th>
@@ -817,6 +819,7 @@
               {% endfor %}
             </tbody>
           </table>
+          </div>
           {% else %}
           <div style="padding: 14px 16px; color: #6b778c; font-size: 13px;">
             No sub-tasks created. <a href="/projects/{{ issue.project_id }}/issues/new?parent_id={{ issue.id }}">Create a sub-task</a> to break down this work.
